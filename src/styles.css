@@ -1,0 +1,833 @@
+.prototype-card.playable-now {
+  border-color: rgba(216, 114, 86, 0.72);
+  background: #fff0b8;
+  box-shadow:
+    inset 0 0 0 2px rgba(216, 114, 86, 0.2),
+    0 8px 18px rgba(145, 95, 33, 0.14);
+}
+
+.prototype-card.playable-now span {
+  background: #d87256;
+  color: #fffdf4;
+}
+
+.prototype-card.locked.playable-now {
+  background: #f3f0e4;
+  border-color: rgba(168, 86, 63, 0.38);
+  box-shadow: none;
+}
+
+:root {
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: #2d2417;
+  background: #fff8e8;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button {
+  color: inherit;
+}
+
+.veggie-game {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  gap: 8px;
+  width: 100vw;
+  height: 100dvh;
+  overflow: hidden;
+  padding: 10px;
+  color: #2d2417;
+  background:
+    linear-gradient(180deg, rgba(255, 248, 228, 0.94), rgba(240, 250, 225, 0.96)),
+    #fff8e8;
+}
+
+.veggie-game button {
+  border: 1px solid rgba(83, 111, 62, 0.26);
+  border-radius: 8px;
+  background: #fffdf4;
+  color: #2d2417;
+  cursor: pointer;
+}
+
+.veggie-game button:disabled {
+  cursor: not-allowed;
+  opacity: 0.46;
+}
+
+.veggie-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 50px;
+}
+
+.veggie-kicker {
+  margin: 0 0 2px;
+  color: #6f8b49;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.veggie-header h1 {
+  margin: 0;
+  color: #2d2417;
+  font-size: 22px;
+  letter-spacing: 0;
+}
+
+.veggie-scoreboard {
+  min-width: 120px;
+  padding: 8px 12px;
+  border: 1px solid rgba(146, 105, 57, 0.22);
+  border-radius: 8px;
+  background: #fffdf4;
+  text-align: right;
+}
+
+.veggie-scoreboard strong {
+  display: block;
+  color: #b45d46;
+  font-size: 24px;
+}
+
+.veggie-scoreboard span {
+  display: block;
+  color: #5d7440;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.veggie-status {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(100px, 1fr));
+  gap: 8px;
+}
+
+.veggie-status div,
+.veggie-panel {
+  border: 1px solid rgba(83, 111, 62, 0.18);
+  border-radius: 8px;
+  background: rgba(255, 253, 244, 0.92);
+  box-shadow: 0 8px 22px rgba(92, 74, 38, 0.07);
+}
+
+.veggie-status div {
+  min-height: 42px;
+  padding: 6px 10px;
+}
+
+.veggie-status span {
+  display: block;
+  color: #6e755b;
+  font-size: 11px;
+}
+
+.veggie-status strong {
+  display: block;
+  margin-top: 1px;
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.veggie-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 8px;
+  min-height: 0;
+}
+
+.side-stack {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 8px;
+  min-height: 0;
+}
+
+.veggie-panel {
+  min-height: 0;
+  padding: 10px;
+}
+
+.panel-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.panel-title.compact {
+  margin-bottom: 6px;
+}
+
+.panel-title h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.panel-title p {
+  margin: 0;
+  color: #69715b;
+  font-size: 12px;
+}
+
+.drop-guide {
+  margin: 0 0 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: #edf6df;
+  color: #526f39;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.plot-grid {
+  display: grid;
+  gap: 6px;
+}
+
+.plot-row {
+  display: grid;
+  grid-template-columns: 74px minmax(190px, 1fr) 150px 330px;
+  gap: 8px;
+  align-items: stretch;
+  width: 100%;
+  min-height: 76px;
+  padding: 7px;
+  border: 1px solid rgba(83, 111, 62, 0.26);
+  border-radius: 8px;
+  background: #fffdf4;
+  color: #2d2417;
+  cursor: pointer;
+  text-align: left;
+}
+
+.plot-row.selected,
+.prototype-card.selected {
+  border-color: #d87256;
+  outline: 2px solid rgba(216, 114, 86, 0.2);
+}
+
+.plot-index,
+.plot-crop,
+.plot-material {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  padding: 7px;
+  border-radius: 6px;
+  background: rgba(248, 242, 218, 0.8);
+}
+
+.plot-index strong {
+  color: #5d7440;
+  font-size: 14px;
+}
+
+.plot-index span {
+  color: #7d705d;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.plot-crop strong,
+.plot-crop span,
+.plot-crop small,
+.plot-material strong,
+.plot-material span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plot-crop small,
+.plot-material small {
+  color: #7d705d;
+  font-size: 11px;
+}
+
+.plot-material span {
+  margin-top: 3px;
+  color: #7d705d;
+  font-size: 12px;
+}
+
+.drop-zone {
+  border: 1px dashed rgba(83, 111, 62, 0.34);
+  transition:
+    border-color 120ms ease,
+    background 120ms ease,
+    transform 120ms ease;
+}
+
+.drop-zone.drag-over {
+  border-color: #d87256;
+  background: #fff0d5;
+  outline: 2px solid rgba(216, 114, 86, 0.22);
+  transform: translateY(-1px);
+}
+
+.plot-months {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 3px;
+  align-content: center;
+}
+
+.plot-months span {
+  display: grid;
+  min-width: 0;
+  height: 26px;
+  place-items: center;
+  border-radius: 4px;
+  background: #f2ead0;
+  color: #776a55;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.plot-months .current {
+  background: #d87256;
+  color: #fffdf4;
+}
+
+.plot-months .used {
+  border: 1px solid rgba(83, 111, 62, 0.2);
+  background: #dfeecb;
+  color: #355c2e;
+}
+
+.plot-months .used.type-harvest {
+  background: #fde6c9;
+  color: #8b4c1e;
+}
+
+.plot-months .used.type-material {
+  background: #e9e0bd;
+  color: #6d5727;
+}
+
+.turn-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.turn-actions button,
+.game-over button {
+  min-height: 36px;
+  padding: 7px 10px;
+  font-weight: 800;
+}
+
+.primary-action {
+  background: #5f8b4c !important;
+  color: #fffdf4 !important;
+}
+
+.selected-card-detail {
+  overflow: auto;
+  max-height: 100%;
+}
+
+.selected-card-detail dl {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 8px;
+}
+
+.selected-card-detail dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid rgba(83, 111, 62, 0.14);
+  font-size: 12px;
+}
+
+.selected-card-detail dt {
+  color: #69715b;
+}
+
+.selected-card-detail dd {
+  margin: 0;
+  font-weight: 700;
+}
+
+.selected-card-detail p {
+  margin: 0;
+  color: #514535;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.roll-box {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+  padding: 9px;
+  border-radius: 8px;
+  background: #edf6df;
+  font-size: 12px;
+}
+
+.discard-zone {
+  display: grid;
+  min-height: 78px;
+  align-content: center;
+}
+
+.discard-zone span {
+  color: #7d705d;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.veggie-hand {
+  min-height: 176px;
+  max-height: 210px;
+  overflow: hidden;
+}
+
+.card-list {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(155px, 1fr);
+  gap: 8px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: 4px;
+}
+
+.prototype-card {
+  display: grid;
+  grid-template-rows: auto auto auto 1fr;
+  gap: 4px;
+  min-height: 124px;
+  padding: 9px;
+  text-align: left;
+}
+
+.prototype-card[draggable="true"] {
+  cursor: grab;
+}
+
+.prototype-card.dragging {
+  opacity: 0.5;
+  cursor: grabbing;
+}
+
+.prototype-card.locked {
+  border-color: rgba(154, 72, 101, 0.45);
+  background: #fff7fa;
+}
+
+.prototype-card span {
+  width: fit-content;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #edf6df;
+  color: #526f39;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.prototype-card strong {
+  overflow: hidden;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.prototype-card small {
+  color: #766e5e;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.prototype-card em {
+  display: -webkit-box;
+  overflow: hidden;
+  color: #514535;
+  font-size: 11px;
+  font-style: normal;
+  line-height: 1.35;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.prototype-card.type-pest span {
+  background: #f8e1e8;
+  color: #9a4865;
+}
+
+.prototype-card.type-weather span {
+  background: #dcecf5;
+  color: #356c88;
+}
+
+.prototype-card.type-material span {
+  background: #efe6c8;
+  color: #7b6130;
+}
+
+.veggie-bottom {
+  display: grid;
+  grid-template-columns: minmax(260px, 0.7fr) minmax(360px, 1.3fr);
+  gap: 8px;
+  min-height: 105px;
+  max-height: 130px;
+}
+
+.harvest-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  overflow: auto;
+  max-height: 70px;
+}
+
+.harvest-list span {
+  padding: 5px 8px;
+  border-radius: 999px;
+  background: #edf6df;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.game-log {
+  display: grid;
+  gap: 4px;
+  overflow: auto;
+  max-height: 74px;
+  margin: 0;
+  padding-left: 20px;
+  font-size: 12px;
+}
+
+.game-log li {
+  line-height: 1.35;
+}
+
+.game-over {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(48, 38, 24, 0.34);
+}
+
+.game-over div {
+  width: min(460px, 100%);
+  padding: 24px;
+  border: 1px solid rgba(83, 111, 62, 0.24);
+  border-radius: 8px;
+  background: #fffdf4;
+  text-align: center;
+}
+
+.game-over h2 {
+  margin: 0 0 8px;
+}
+
+@media (max-width: 1100px) {
+  .veggie-game {
+    overflow: auto;
+  }
+
+  .veggie-layout,
+  .veggie-bottom {
+    grid-template-columns: 1fr;
+  }
+
+  .plot-row {
+    grid-template-columns: 64px minmax(160px, 1fr) 130px 260px;
+  }
+}
+
+@media (max-width: 760px) {
+  .veggie-header {
+    display: grid;
+  }
+
+  .veggie-status {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .plot-row {
+    grid-template-columns: 1fr;
+  }
+
+  .plot-months {
+    grid-template-columns: repeat(12, minmax(22px, 1fr));
+  }
+}
+
+/* ── Mobile portrait (phones, ≤480px) ── */
+@media (max-width: 480px) {
+  .veggie-game {
+    height: 100dvh;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 6px;
+    gap: 5px;
+  }
+
+  .veggie-header {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    min-height: auto;
+  }
+
+  .veggie-header h1 {
+    font-size: 17px;
+  }
+
+  .veggie-kicker {
+    font-size: 11px;
+  }
+
+  .veggie-scoreboard {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    text-align: left;
+  }
+
+  .veggie-scoreboard strong {
+    font-size: 20px;
+  }
+
+  /* Status: 3 columns on mobile */
+  .veggie-status {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  .veggie-status div {
+    padding: 4px 6px;
+    min-height: 36px;
+  }
+
+  .veggie-status span {
+    font-size: 10px;
+  }
+
+  .veggie-status strong {
+    font-size: 12px;
+  }
+
+  /* Stack main layout */
+  .veggie-layout {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+
+  .side-stack {
+    grid-template-rows: auto auto auto;
+    gap: 6px;
+  }
+
+  /* Plot rows: vertical stack */
+  .plot-row {
+    grid-template-columns: 1fr;
+    min-height: auto;
+    gap: 4px;
+    padding: 5px 6px;
+  }
+
+  .plot-index {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    padding: 4px 6px;
+    gap: 6px;
+  }
+
+  .plot-index strong {
+    font-size: 13px;
+  }
+
+  .plot-index span {
+    font-size: 11px;
+  }
+
+  .plot-crop,
+  .plot-material {
+    padding: 8px;
+    min-height: 52px; /* bigger tap target */
+  }
+
+  .plot-crop strong,
+  .plot-material strong {
+    font-size: 13px;
+  }
+
+  .plot-crop span,
+  .plot-material span {
+    font-size: 11px;
+  }
+
+  .plot-crop small,
+  .plot-material small {
+    font-size: 10px;
+  }
+
+  /* Month calendar: compact + scrollable if needed */
+  .plot-months {
+    overflow-x: auto;
+    gap: 2px;
+    padding: 2px 0;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .plot-months span {
+    height: 28px;
+    min-width: 24px;
+    font-size: 10px;
+  }
+
+  /* Bottom area: single column */
+  .veggie-bottom {
+    grid-template-columns: 1fr;
+    gap: 6px;
+    max-height: none;
+  }
+
+  .harvest-list {
+    max-height: 56px;
+  }
+
+  .game-log {
+    max-height: 64px;
+  }
+
+  /* Hand cards: slightly smaller */
+  .veggie-hand {
+    min-height: 148px;
+    max-height: 180px;
+  }
+
+  .card-list {
+    grid-auto-columns: minmax(125px, 1fr);
+    gap: 6px;
+  }
+
+  .prototype-card {
+    min-height: 106px;
+    padding: 7px;
+    gap: 2px;
+  }
+
+  .prototype-card span {
+    font-size: 10px;
+    padding: 1px 6px;
+  }
+
+  .prototype-card strong {
+    font-size: 13px;
+  }
+
+  .prototype-card small {
+    font-size: 10px;
+  }
+
+  .prototype-card em {
+    font-size: 10px;
+  }
+
+  /* Bigger tap targets */
+  .turn-actions button,
+  .game-over button {
+    min-height: 44px;
+    padding: 8px 12px;
+    font-size: 14px;
+  }
+
+  .drop-guide {
+    font-size: 11px;
+    padding: 5px 7px;
+    margin-bottom: 6px;
+  }
+
+  .panel-title h2 {
+    font-size: 14px;
+  }
+
+  .panel-title p {
+    font-size: 11px;
+  }
+
+  .veggie-panel {
+    padding: 8px;
+  }
+
+  /* Click-to-use button (mobile fallback for drag) */
+  .mobile-use-actions {
+    display: flex;
+    gap: 5px;
+    margin-top: 6px;
+    flex-wrap: wrap;
+  }
+
+  .mobile-use-actions button {
+    flex: 1;
+    min-width: 80px;
+    min-height: 40px;
+    font-size: 12px;
+    font-weight: 800;
+    padding: 6px 10px;
+    border-radius: 8px;
+  }
+
+  .mobile-use-btn-crop {
+    background: #cde6b8 !important;
+    color: #355c2e !important;
+  }
+
+  .mobile-use-btn-material {
+    background: #efe6c8 !important;
+    color: #6d5727 !important;
+  }
+
+  .mobile-use-btn-discard {
+    background: #f8e1e8 !important;
+    color: #9a4865 !important;
+  }
+
+  /* Game over modal */
+  .game-over div {
+    padding: 18px;
+  }
+}
