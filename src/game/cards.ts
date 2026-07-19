@@ -40,7 +40,7 @@ export const companionPairs = [
   "トマト+ニラ",
   "キュウリ+トウモロコシ",
   "コマツナ+ニンジン",
-  "リーフレタス+ニンジン",
+  "ニンジン+リーフレタス",
   "カブ+ホウレンソウ",
   "エダマメ+スイカ",
   "ナス+バジル",
@@ -71,7 +71,7 @@ export const cardDefs: CardDef[] = [
     plantMonths: [4, 5, 6],
     harvestMonths: [7, 8, 9],
     difficulty: 3,
-    companion: ["エダマメ"],
+    companion: ["エダマメ", "キュウリ"],
     effect: "日当たりのよい場所で育てる。肥料切れに注意。",
     copies: 3,
   },
@@ -85,7 +85,7 @@ export const cardDefs: CardDef[] = [
     plantMonths: [4, 5, 6],
     harvestMonths: [7, 8, 9],
     difficulty: 2,
-    companion: ["トウモロコシ"],
+    companion: ["トウモロコシ", "スイカ"],
     effect: "マメ科。トウモロコシと相性がよい。",
     copies: 2,
   },
@@ -99,7 +99,7 @@ export const cardDefs: CardDef[] = [
     plantMonths: [4, 5, 6],
     harvestMonths: [6, 7, 8, 9],
     difficulty: 2,
-    companion: ["トマト"],
+    companion: ["トマト", "ナス"],
     effect: "トマトと上下に隣接すると収穫値+1。",
     copies: 2,
   },
@@ -264,4 +264,15 @@ export function expandDeck(defs: CardDef[] = cardDefs): Card[] {
 
 export function isCompanionCrop(a: string, b: string): boolean {
   return companionPairs.includes([a, b].sort().join("+"));
+}
+
+export function formatMonthRanges(months?: readonly number[]): string {
+  if (!months?.length) return "-";
+  const ranges: Array<{ start: number; end: number }> = [];
+  for (const month of [...new Set(months)].sort((a, b) => a - b)) {
+    const current = ranges[ranges.length - 1];
+    if (current && month === current.end + 1) current.end = month;
+    else ranges.push({ start: month, end: month });
+  }
+  return ranges.map(({ start, end }) => (start === end ? `${start}月` : `${start}〜${end}月`)).join("・");
 }

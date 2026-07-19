@@ -1,21 +1,26 @@
 {
+  "name": "yasai-card-game",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
   "scripts": {
     "dev": "vite --configLoader runner --host 127.0.0.1 --port 5175",
     "build": "tsc -b && vite build --configLoader runner",
+    "test": "tsx src/game/engine.test.ts",
+    "check": "npm run test && npm run build",
     "preview": "vite preview --configLoader runner",
     "simulate": "tsx src/game/simulate-cli.ts"
   },
   "dependencies": {
-    "@vitejs/plugin-react": "latest",
-    "vite": "latest",
-    "typescript": "latest",
-    "react": "latest",
-    "react-dom": "latest",
-    "lucide-react": "latest",
-    "tsx": "latest"
+    "react": "19.2.6",
+    "react-dom": "19.2.6"
   },
   "devDependencies": {
-    "@types/react": "latest",
-    "@types/react-dom": "latest"
+    "@types/react": "19.2.15",
+    "@types/react-dom": "19.2.3",
+    "@vitejs/plugin-react": "6.0.3",
+    "tsx": "4.22.4",
+    "typescript": "6.0.3",
+    "vite": "8.1.5"
   }
 }
