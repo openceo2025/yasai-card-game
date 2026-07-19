@@ -1,11 +1,13 @@
-import { useMemo, useReducer, useState, type DragEvent } from "react";
+import { useEffect, useMemo, useReducer, useState, type DragEvent } from "react";
 import { formatMonthRanges, type Card, type CardDef, type CardType } from "./game/cards";
 import {
   advanceMonth,
   applyGameMove,
   createGame,
   evaluateScore,
+  getCardAvailability,
   getLegalMoves,
+  MONTHLY_DRAW_COUNT,
   plotActionUsed,
   scoreGame,
   type ActionRecord,
@@ -13,6 +15,7 @@ import {
   type GameState as EngineGameState,
   type GameTransition,
 } from "./game/engine";
+import { loadSavedGame, saveGame } from "./game/storage";
 
 type DropTarget = "crop" | "material" | "discard";
 type GameState = EngineGameState & {
@@ -29,16 +32,36 @@ type Action =
   | { type: "restart"; seed: number };
 
 const monthNames = ["", "1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"];
+const GUIDE_STORAGE_KEY = "yasai-card-game.guide.v1";
 
 function createBrowserSeed(): number {
   return globalThis.crypto.getRandomValues(new Uint32Array(1))[0];
 }
 
-function createInitialState(seed = createBrowserSeed()): GameState {
+function createInitialState(seed?: number): GameState {
+  if (seed === undefined) {
+    const saved = loadSavedGame(globalThis.localStorage);
+    if (saved) {
+      return {
+        ...saved.state,
+        selectedCardId: undefined,
+        selectedPlot: undefined,
+        log: [`保存した${monthNames[saved.state.month]}の畑から再開した。`, ...saved.log].slice(0, 10),
+      };
+    }
+  }
   return {
-    ...createGame({ seed }),
-    log: ["1月開始。土づくりは省略され、4区画すべてが最初から使える。カードを区画へドラッグして行動する。"],
+    ...createGame({ seed: seed ?? createBrowserSeed() }),
+    log: ["1月開始。序盤作物と対応する収穫札を受け取った。1月は計画を立て、準備ができたら月末処理へ。"],
   };
+}
+
+function hasSeenGuide(): boolean {
+  try {
+    return globalThis.localStorage.getItem(GUIDE_STORAGE_KEY) === "seen";
+  } catch {
+    return false;
+  }
 }
 
 function reducer(state: GameState, action: Action): GameState {
@@ -160,12 +183,20 @@ export default function VeggieCardGame() {
   const [state, dispatch] = useReducer(reducer, undefined, createInitialState);
   const [draggingCardId, setDraggingCardId] = useState<string>();
   const [dragOver, setDragOver] = useState<{ plotIndex?: number; target: DropTarget }>();
+  const [guideSeen, setGuideSeen] = useState(hasSeenGuide);
+  const [showGuide, setShowGuide] = useState(() => !hasSeenGuide());
   const selected = selectedCard(state);
   const totalScore = scoreGame(state);
   const handGroups = useMemo(() => {
     return [...state.hand].sort((a, b) => cardTypeLabel(a.type).localeCompare(cardTypeLabel(b.type), "ja") || a.name.localeCompare(b.name, "ja"));
   }, [state.hand]);
   const draggingCard = state.hand.find((card) => card.instanceId === draggingCardId);
+  const playableCount = state.hand.filter((card) => getCardAvailability(state, card.instanceId).playable).length;
+
+  useEffect(() => {
+    const { selectedCardId: _selectedCardId, selectedPlot: _selectedPlot, log, ...engineState } = state;
+    saveGame(globalThis.localStorage, engineState, log);
+  }, [state]);
 
   const startDragging = (event: DragEvent<HTMLButtonElement>, card: Card) => {
     event.dataTransfer.effectAllowed = "move";
@@ -195,16 +226,32 @@ export default function VeggieCardGame() {
     dispatch({ type: "restart", seed: createBrowserSeed() });
   };
 
+  const closeGuide = () => {
+    try {
+      globalThis.localStorage.setItem(GUIDE_STORAGE_KEY, "seen");
+    } catch {
+      // The game remains playable even when browser storage is unavailable.
+    }
+    setGuideSeen(true);
+    setShowGuide(false);
+  };
+
   return (
     <main className="veggie-game">
       <header className="veggie-header">
         <div>
-          <p className="veggie-kicker">やさいカードゲーム 先行開発版</p>
+          <p className="veggie-kicker">やさいカードゲーム 商用アルファ 0.3</p>
           <h1>12か月のやさしい農園カードゲーム</h1>
         </div>
-        <div className="veggie-scoreboard">
-          <strong>{totalScore}点</strong>
-          <span>{evaluateScore(totalScore)}</span>
+        <div className="veggie-header-actions">
+          <button className="guide-button" type="button" onClick={() => setShowGuide(true)}>
+            遊び方
+          </button>
+          <div className="save-indicator" aria-label="進行状況は自動保存されます">自動保存</div>
+          <div className="veggie-scoreboard">
+            <strong>{totalScore}点</strong>
+            <span>{evaluateScore(totalScore)}</span>
+          </div>
         </div>
       </header>
 
@@ -229,6 +276,20 @@ export default function VeggieCardGame() {
           <span>天候</span>
           <strong>{state.weather ? `${state.weather.name} 残${state.weather.turns}` : "なし"}</strong>
         </div>
+      </section>
+
+      <section className="turn-guide" aria-live="polite">
+        <div>
+          <strong>{state.month === 1 ? "1月は畑の計画月" : `${monthNames[state.month]}にできること`}</strong>
+          <span>
+            {state.month === 1
+              ? "黄色く光る資材を使うか、手札の植え付け時期を確認して月末処理へ進もう。"
+              : playableCount > 0
+                ? `今使えるカードは${playableCount}枚。黄色く光るカードを選ぼう。`
+                : `今使えるカードはない。月末処理で${MONTHLY_DRAW_COUNT}枚引いて次の月へ進もう。`}
+          </span>
+        </div>
+        <small>スターター作物と対応する収穫札は最初から手札に入っています。</small>
       </section>
 
       <div className="veggie-layout">
@@ -338,6 +399,7 @@ export default function VeggieCardGame() {
                 最初から
               </button>
             </div>
+            <p className="turn-note">月末に山札から{MONTHLY_DRAW_COUNT}枚。進行状況はこの端末へ自動保存。</p>
           </section>
 
           <section className="veggie-panel">
@@ -348,6 +410,9 @@ export default function VeggieCardGame() {
             {selected ? (
               <div className="selected-card-detail">
                 {selectedCardDetails(selected)}
+                <strong className={`selected-availability ${getCardAvailability(state, selected.instanceId).playable ? "ready" : "waiting"}`}>
+                  {getCardAvailability(state, selected.instanceId).message}
+                </strong>
                 <p>{eventLockText(state, selected) ?? selected.effect ?? "対応する作物と月を見て使う。"}</p>
               </div>
             ) : null}
@@ -385,6 +450,7 @@ export default function VeggieCardGame() {
         <div className="card-list">
           {handGroups.map((card) => {
             const lock = eventLockText(state, card);
+            const availability = getCardAvailability(state, card.instanceId);
             return (
               <button
                 type="button"
@@ -403,6 +469,7 @@ export default function VeggieCardGame() {
                 <small>
                   {lock ?? `${card.crop ?? card.family} / 植${monthRange(card.plantMonths)} / 収${monthRange(card.harvestMonths)}`}
                 </small>
+                <small className={`card-availability ${availability.playable ? "ready" : "waiting"}`}>{availability.message}</small>
                 <em>{card.effect ?? "収穫条件を満たした作物に使う。"}</em>
               </button>
             );
@@ -440,6 +507,22 @@ export default function VeggieCardGame() {
           </ol>
         </section>
       </div>
+
+      {showGuide ? (
+        <div className="guide-overlay" role="dialog" aria-modal="true" aria-labelledby="guide-title">
+          <div className="guide-dialog">
+            <p className="guide-eyebrow">はじめての畑へようこそ</p>
+            <h2 id="guide-title">12か月で、野菜を植えて収穫しよう</h2>
+            <ol className="guide-steps">
+              <li><strong>手札を見る</strong><span>黄色く光るカードは今月使えます。使えない理由もカードに表示されます。</span></li>
+              <li><strong>カードと区画を選ぶ</strong><span>ドラッグでも、カード→区画→使用ボタンの順でも遊べます。</span></li>
+              <li><strong>月末処理で進む</strong><span>毎月2枚引き、収穫時期に収穫札を使います。進行は自動保存されます。</span></li>
+            </ol>
+            <div className="guide-goal"><strong>最初の目標</strong><span>5点で見習い農家。まずはスターター作物を1回収穫してみよう。</span></div>
+            <button className="primary-action" type="button" onClick={closeGuide}>{guideSeen ? "ゲームに戻る" : "畑へ行く"}</button>
+          </div>
+        </div>
+      ) : null}
 
       {state.gameOver ? (
         <div className="game-over">

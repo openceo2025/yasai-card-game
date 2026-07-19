@@ -3,6 +3,8 @@ import {
   advanceMonth,
   applyGameMove,
   createGame,
+  evaluateScore,
+  getCardAvailability,
   getHarvestModifier,
   getLegalMoves,
   previewHarvest,
@@ -12,6 +14,7 @@ import {
 } from "./engine";
 import { nextRandom } from "./random";
 import { runBatch } from "./simulator";
+import { loadSavedGame, saveGame, type StorageLike } from "./storage";
 import { validateCardDefinitions } from "./validation";
 
 type Test = { name: string; run: () => void };
@@ -30,8 +33,14 @@ const tests: Test[] = [
       const first = createGame({ seed: 20260719 });
       const second = createGame({ seed: 20260719 });
       assertDeepEqual(first, second);
-      assertEqual(first.hand.length, 5);
+      assertEqual(first.hand.length, 7);
       assert(first.hand.every((card) => card.type !== "pest" && card.type !== "weather"), "初期手札にイベントが含まれている");
+      const starterPlant = first.hand.find(
+        (card) => (card.type === "seed" || card.type === "seedling") && card.plantMonths?.some((month) => month === 2 || month === 3),
+      );
+      assert(starterPlant?.crop, "序盤に植えられるスターター作物がない");
+      assert(starterPlant.plantMonths?.includes(2), "2月に植えられるスターター作物が優先されていない");
+      assert(first.hand.some((card) => card.type === "harvest" && card.crop === starterPlant.crop), "スターター作物の収穫札がない");
       assertDeepEqual(JSON.parse(JSON.stringify(first)), first);
     },
   },
@@ -40,6 +49,19 @@ const tests: Test[] = [
     run: () => {
       assertEqual(formatMonthRanges([3, 4, 5, 9, 10]), "3〜5月・9〜10月");
       assertEqual(formatMonthRanges([12]), "12月");
+    },
+  },
+  {
+    name: "カードが今使えない理由を説明する",
+    run: () => {
+      const seedCard = makeCard("komatsuna-seed", "availability-komatsuna");
+      const january: GameState = { ...createGame({ seed: 10 }), month: 1, hand: [seedCard] };
+      const waiting = getCardAvailability(january, seedCard.instanceId);
+      assertEqual(waiting.playable, false);
+      assert(waiting.message.includes("植え付けは"), "植え付け時期が説明されていない");
+      const march = getCardAvailability({ ...january, month: 3 }, seedCard.instanceId);
+      assertEqual(march.playable, true);
+      assertEqual(march.message, "今植えられる");
     },
   },
   {
@@ -128,6 +150,28 @@ const tests: Test[] = [
     },
   },
   {
+    name: "バージョン付きセーブを保存・再開する",
+    run: () => {
+      const memory = createMemoryStorage();
+      const state = createGame({ seed: 11 });
+      const savedAt = saveGame(memory, state, ["テストログ"]);
+      assert(savedAt, "保存時刻が返らない");
+      const loaded = loadSavedGame(memory);
+      assertDeepEqual(loaded?.state, state);
+      assertDeepEqual(loaded?.log, ["テストログ"]);
+    },
+  },
+  {
+    name: "実測に合わせた評価ラインを使う",
+    run: () => {
+      assertEqual(evaluateScore(4), "芽が出たばかり");
+      assertEqual(evaluateScore(5), "見習い農家");
+      assertEqual(evaluateScore(10), "一人前農家");
+      assertEqual(evaluateScore(15), "名人農家");
+      assertEqual(evaluateScore(25), "伝説の農家");
+    },
+  },
+  {
     name: "シミュレーションも同じseedで再現される",
     run: () => {
       const options = { games: 50, seed: 20260719, ai: "steady" as const };
@@ -179,4 +223,13 @@ function assertDeepEqual(actual: unknown, expected: unknown): void {
   const actualJson = JSON.stringify(actual);
   const expectedJson = JSON.stringify(expected);
   if (actualJson !== expectedJson) throw new Error(`expected ${expectedJson}, received ${actualJson}`);
+}
+
+function createMemoryStorage(): StorageLike {
+  const values = new Map<string, string>();
+  return {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+    removeItem: (key) => values.delete(key),
+  };
 }

@@ -1,19 +1,41 @@
-# 野菜カードゲーム LAN サーバー起動スクリプト
-# dist/ をホストし、LAN内から http://<IP>:5175 でアクセス可能にする
-# このスクリプトは Windows タスクスケジューラからも直接実行可能
+# Yasai Card Game LAN server
+# Rebuild dist and publish it to the local network on port 5175.
 
+$ErrorActionPreference = "Stop"
 $Port = 5175
 $HostBind = "0.0.0.0"
-$GameDir = "c:\Users\satof\sato\野菜カードゲーム"
-$NodeExe = "C:\Users\satof\anaconda3\envs\mind-atlas\node.exe"
-
-Set-Location $GameDir
-
-# ログ出力先
+$GameDir = $PSScriptRoot
 $LogFile = Join-Path $GameDir "server.log"
 
-$timestamp = Get-Date -Format 'yyyy-MM-dd HH:mm:ss'
-Write-Output "$timestamp 野菜カードゲームサーバー起動中..." | Out-File -Append -Encoding utf8 $LogFile
+Set-Location -LiteralPath $GameDir
 
-# 絶対パスで vite preview を起動。--host 0.0.0.0 でLAN全体に公開
-& $NodeExe "$GameDir\node_modules\vite\bin\vite.js" preview --configLoader runner --host $HostBind --port $Port *>> $LogFile 2>&1
+function Write-ServerLog([string]$Message) {
+  $timestamp = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
+  "$timestamp $Message" | Out-File -LiteralPath $LogFile -Append -Encoding utf8
+}
+
+try {
+  $nodeCommand = Get-Command node.exe -ErrorAction SilentlyContinue
+  $nodeExe = if ($nodeCommand) { $nodeCommand.Source } else { "C:\Users\satof\anaconda3\envs\mind-atlas\node.exe" }
+  if (-not (Test-Path -LiteralPath $nodeExe)) { throw "node.exe was not found: $nodeExe" }
+
+  $npmExe = Join-Path (Split-Path -Parent $nodeExe) "npm.cmd"
+  if (-not (Test-Path -LiteralPath $npmExe)) {
+    $npmCommand = Get-Command npm.cmd -ErrorAction SilentlyContinue
+    if (-not $npmCommand) { throw "npm.cmd was not found" }
+    $npmExe = $npmCommand.Source
+  }
+
+  Write-ServerLog "Building the commercial alpha."
+  & $npmExe run build *>> $LogFile
+  if ($LASTEXITCODE -ne 0) { throw "Build failed with exit code $LASTEXITCODE" }
+
+  $viteEntry = Join-Path $GameDir "node_modules\vite\bin\vite.js"
+  if (-not (Test-Path -LiteralPath $viteEntry)) { throw "Vite was not found. Run npm install first." }
+
+  Write-ServerLog "Starting the LAN server on ${HostBind}:$Port."
+  & $nodeExe $viteEntry preview --configLoader runner --host $HostBind --port $Port *>> $LogFile
+} catch {
+  Write-ServerLog "Startup failed: $($_.Exception.Message)"
+  throw
+}

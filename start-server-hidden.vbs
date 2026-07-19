@@ -1,4 +1,7 @@
+Set FileSystem = CreateObject("Scripting.FileSystemObject")
 Set WshShell = CreateObject("WScript.Shell")
-WshShell.CurrentDirectory = "c:\Users\satof\sato\野菜カードゲーム"
-WshShell.Run """C:\Users\satof\anaconda3\envs\mind-atlas\node.exe"" node_modules\vite\bin\vite.js preview --configLoader runner --host 0.0.0.0 --port 5175", 0, False
+ScriptDir = FileSystem.GetParentFolderName(WScript.ScriptFullName)
+WshShell.CurrentDirectory = ScriptDir
+WshShell.Run "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File """ & ScriptDir & "\run-server.ps1"""", 0, False
 Set WshShell = Nothing
+Set FileSystem = Nothing

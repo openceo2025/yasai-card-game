@@ -1,9 +1,11 @@
 import { cardDefs, expandDeck, isCompanionCrop, type Card, type CardType, type Family, type Quality } from "./cards";
 import { createRandomState, nextRandom, shuffleWithState, type RandomState } from "./random";
 
-export const GAME_SCHEMA_VERSION = 1;
+export const GAME_SCHEMA_VERSION = 2;
 export const PLOT_COUNT = 4;
 export const LAST_MONTH = 12;
+export const STARTING_HAND_SIZE = 7;
+export const MONTHLY_DRAW_COUNT = 2;
 
 export type CropSlot = {
   plant: Card;
@@ -63,6 +65,7 @@ export type GameMove =
   | { kind: "discard"; cardId: string };
 
 export type GameTransition = { state: GameState; messages: string[]; error?: string };
+export type CardAvailability = { playable: boolean; message: string };
 
 export type HarvestPreview = LastRoll & {
   margin: number;
@@ -75,14 +78,7 @@ export function createGame(options: { seed: number; gameId?: string }): GameStat
   const gameId = options.gameId ?? `game-${initialRandomState}`;
   const cards = expandDeck(cardDefs).map((card) => ({ ...card, instanceId: `${gameId}-${card.instanceId}` }));
   const shuffled = shuffleWithState(cards, initialRandomState);
-  const hand: Card[] = [];
-  const deck: Card[] = [];
-
-  for (const card of shuffled.items) {
-    const isEvent = card.type === "pest" || card.type === "weather";
-    if (hand.length < 5 && !isEvent) hand.push(card);
-    else deck.push(card);
-  }
+  const { hand, deck } = dealStartingHand(shuffled.items);
 
   return {
     schemaVersion: GAME_SCHEMA_VERSION,
@@ -138,6 +134,35 @@ export function getLegalMoves(state: GameState): GameMove[] {
 
 export function getMovesForCard(state: GameState, cardId: string): GameMove[] {
   return getLegalMoves(state).filter((move) => move.cardId === cardId);
+}
+
+export function getCardAvailability(state: GameState, cardId: string): CardAvailability {
+  const card = state.hand.find((item) => item.instanceId === cardId);
+  if (!card) return { playable: false, message: "手札にないカード" };
+  if (state.gameOver) return { playable: false, message: "ゲーム終了" };
+  const locked = state.lockedEvents[card.instanceId] ?? 0;
+  if (locked > 0) return { playable: false, message: `発動中・残り${locked}か月` };
+  if (card.type === "pest" || card.type === "weather") return { playable: false, message: "引いたとき自動発動" };
+  const playableMoves = getMovesForCard(state, cardId).filter((move) => move.kind !== "discard");
+  if (playableMoves.length > 0) {
+    return {
+      playable: true,
+      message: card.type === "material" ? "今使える・資材枠へ" : card.type === "harvest" ? "今収穫できる" : "今植えられる",
+    };
+  }
+  if (state.plots.every((_, plotIndex) => plotActionUsed(state, plotIndex))) {
+    return { playable: false, message: "今月は全区画が行動済み" };
+  }
+  if (card.type === "seed" || card.type === "seedling") {
+    if (!card.plantMonths?.includes(state.month)) return { playable: false, message: `植え付けは${formatMonths(card.plantMonths)}` };
+    return { playable: false, message: "空き区画がない" };
+  }
+  if (card.type === "harvest") {
+    const matchingCrop = state.plots.some((plot) => Boolean(plot.crop && plot.crop.plant.crop === card.crop && !plot.crop.harvested));
+    if (!matchingCrop) return { playable: false, message: `${card.crop ?? "対応作物"}を先に育てる` };
+    return { playable: false, message: `収穫時期は${formatMonths(card.harvestMonths)}` };
+  }
+  return { playable: false, message: "今は使えない" };
 }
 
 export function getMoveError(state: GameState, move: GameMove): string | undefined {
@@ -293,11 +318,26 @@ export function advanceMonth(state: GameState): GameTransition {
     weather,
     lastRoll: undefined,
   };
-  const drawn = drawCard(prepared);
+  const drawn = drawCards(prepared, MONTHLY_DRAW_COUNT);
   return {
     state: drawn.state,
-    messages: [`${nextMonth}月開始。月末処理で山札を自動的に1枚引く。`, ...drawn.messages],
+    messages: [`${nextMonth}月開始。月末処理で山札を${MONTHLY_DRAW_COUNT}枚引く。`, ...drawn.messages],
   };
+}
+
+export function drawCards(state: GameState, count: number): GameTransition {
+  let next = state;
+  const messages: string[] = [];
+  for (let index = 0; index < count; index += 1) {
+    if (next.deck.length === 0) {
+      if (index === 0) messages.push("山札が空。今月はカードを引けなかった。");
+      break;
+    }
+    const drawn = drawCard(next);
+    next = drawn.state;
+    messages.push(...drawn.messages);
+  }
+  return { state: next, messages };
 }
 
 export function drawCard(state: GameState): GameTransition {
@@ -382,10 +422,10 @@ export function scoreGame(state: Pick<GameState, "harvests">): number {
 }
 
 export function evaluateScore(total: number): string {
-  if (total >= 40) return "伝説の農家";
-  if (total >= 30) return "名人農家";
-  if (total >= 20) return "一人前農家";
-  if (total >= 10) return "見習い農家";
+  if (total >= 25) return "伝説の農家";
+  if (total >= 15) return "名人農家";
+  if (total >= 10) return "一人前農家";
+  if (total >= 5) return "見習い農家";
   return "芽が出たばかり";
 }
 
@@ -472,4 +512,36 @@ function removeCard(state: GameState, card: Card): GameState {
 
 function modifierText(value: number): string {
   return value >= 0 ? `+${value}` : `${value}`;
+}
+
+function formatMonths(months?: readonly number[]): string {
+  if (!months?.length) return "未設定";
+  return `${months.map((month) => `${month}月`).join("・")}`;
+}
+
+function dealStartingHand(cards: readonly Card[]): { hand: Card[]; deck: Card[] } {
+  const isEasyPlant = (card: Card) => (card.type === "seed" || card.type === "seedling") && (card.difficulty ?? 6) <= 2;
+  const starterPlant =
+    cards.find((card) => isEasyPlant(card) && card.plantMonths?.includes(2)) ??
+    cards.find((card) => isEasyPlant(card) && card.plantMonths?.includes(3));
+  const starterHarvest = starterPlant?.crop
+    ? cards.find((card) => card.type === "harvest" && card.crop === starterPlant.crop)
+    : undefined;
+  const selectedIds = new Set<string>();
+  const hand: Card[] = [];
+  for (const card of [starterPlant, starterHarvest]) {
+    if (card && !selectedIds.has(card.instanceId)) {
+      hand.push(card);
+      selectedIds.add(card.instanceId);
+    }
+  }
+  for (const card of cards) {
+    if (hand.length >= STARTING_HAND_SIZE) break;
+    const isEvent = card.type === "pest" || card.type === "weather";
+    if (!isEvent && !selectedIds.has(card.instanceId)) {
+      hand.push(card);
+      selectedIds.add(card.instanceId);
+    }
+  }
+  return { hand, deck: cards.filter((card) => !selectedIds.has(card.instanceId)) };
 }

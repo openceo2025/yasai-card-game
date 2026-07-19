@@ -24,6 +24,7 @@ export type SimulationSummary = {
   zeroRate: number;
   apprenticeRate: number;
   proRate: number;
+  masterRate: number;
   legendaryRate: number;
   qualityCounts: Record<Quality, number>;
   histogram: Record<string, number>;
@@ -53,9 +54,10 @@ export function runBatch(options: SimulationOptions = {}): SimulationSummary {
     harvests: stats(harvestCounts),
     risk: stats(risks),
     zeroRate: rate(scores, (score) => score === 0),
-    apprenticeRate: rate(scores, (score) => score >= 10),
-    proRate: rate(scores, (score) => score >= 20),
-    legendaryRate: rate(scores, (score) => score >= 40),
+    apprenticeRate: rate(scores, (score) => score >= 5),
+    proRate: rate(scores, (score) => score >= 10),
+    masterRate: rate(scores, (score) => score >= 15),
+    legendaryRate: rate(scores, (score) => score >= 25),
     qualityCounts,
     histogram: histogram(scores, 5),
   };
