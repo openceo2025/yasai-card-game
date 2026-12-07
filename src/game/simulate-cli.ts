@@ -1,3 +1,4 @@
+import type { Level } from "./cards";
 import { runBatch, type AiStyle } from "./simulator";
 
 declare const process: { argv: string[] };
@@ -13,5 +14,6 @@ const games = Number(args.get("games") ?? 5000);
 const seed = Number(args.get("seed") ?? 1);
 const ai = (args.get("ai") ?? "mixed") as AiStyle;
 const noise = Number(args.get("noise") ?? 0.15);
+const level = (args.get("level") ?? "hard") as Level;
 
-console.log(JSON.stringify(runBatch({ games, seed, ai, noise }), null, 2));
+console.log(JSON.stringify(runBatch({ games, seed, ai, noise, level }), null, 2));

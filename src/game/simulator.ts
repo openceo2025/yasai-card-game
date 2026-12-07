@@ -1,4 +1,4 @@
-import type { Card, Quality } from "./cards";
+import { LEVELS, type Card, type Level, type Quality } from "./cards";
 import {
   advanceMonth,
   applyGameMove,
@@ -14,7 +14,7 @@ import { createRandomState, nextRandom, type RandomState } from "./random";
 
 type Rng = () => number;
 export type AiStyle = "steady" | "risky" | "mixed" | "random";
-export type SimulationOptions = { games?: number; seed?: number; ai?: AiStyle; noise?: number };
+export type SimulationOptions = { games?: number; seed?: number; ai?: AiStyle; noise?: number; level?: Level };
 export type SimulationSummary = {
   games: number;
   ai: AiStyle;
@@ -38,8 +38,9 @@ export function runBatch(options: SimulationOptions = {}): SimulationSummary {
   const rng = createRng(options.seed ?? 1);
   const rows = Array.from({ length: games }, (_, index) => {
     const gameSeed = Math.floor(rng() * 4294967296);
-    return playGame(gameSeed, index, ai, options.noise ?? 0.15, rng);
+    return playGame(gameSeed, index, ai, options.noise ?? 0.15, rng, options.level ?? "hard");
   });
+  const years = LEVELS[options.level ?? "hard"].years;
   const scores = rows.map((row) => row.score);
   const harvestCounts = rows.map((row) => row.harvests);
   const risks = rows.map((row) => row.risk);
@@ -54,17 +55,17 @@ export function runBatch(options: SimulationOptions = {}): SimulationSummary {
     harvests: stats(harvestCounts),
     risk: stats(risks),
     zeroRate: rate(scores, (score) => score === 0),
-    apprenticeRate: rate(scores, (score) => score >= 5),
-    proRate: rate(scores, (score) => score >= 10),
-    masterRate: rate(scores, (score) => score >= 15),
-    legendaryRate: rate(scores, (score) => score >= 25),
+    apprenticeRate: rate(scores, (score) => score >= 5 * years),
+    proRate: rate(scores, (score) => score >= 10 * years),
+    masterRate: rate(scores, (score) => score >= 15 * years),
+    legendaryRate: rate(scores, (score) => score >= 25 * years),
     qualityCounts,
     histogram: histogram(scores, 5),
   };
 }
 
-function playGame(seed: number, gameIndex: number, ai: AiStyle, noise: number, rng: Rng) {
-  let state = createGame({ seed, gameId: `simulation-${gameIndex}` });
+function playGame(seed: number, gameIndex: number, ai: AiStyle, noise: number, rng: Rng, level: Level) {
+  let state = createGame({ seed, gameId: `simulation-${gameIndex}`, level });
   const riskMoments: number[] = [];
   while (!state.gameOver) {
     while (true) {

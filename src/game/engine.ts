@@ -1,7 +1,7 @@
-import { cardDefs, expandDeck, isCompanionCrop, type Card, type CardType, type Family, type Quality } from "./cards";
+import { cardDefsForLevel, expandDeck, formatMonthRanges, isCompanionCrop, LEVELS, type Card, type Level, type CardType, type Family, type Quality } from "./cards";
 import { createRandomState, nextRandom, shuffleWithState, type RandomState } from "./random";
 
-export const GAME_SCHEMA_VERSION = 2;
+export const GAME_SCHEMA_VERSION = 4;
 export const PLOT_COUNT = 4;
 export const LAST_MONTH = 12;
 export const STARTING_HAND_SIZE = 7;
@@ -10,21 +10,38 @@ export const MONTHLY_DRAW_COUNT = 2;
 export type CropSlot = {
   plant: Card;
   plantedMonth: number;
+  /** Absolute month count since the game began ((year - 1) * 12 + month). */
+  plantedTurn: number;
+  /** Kept for saved-state compatibility; a harvested crop now leaves the plot. */
   harvested: boolean;
   pestPenalty: number;
   protectedTurns: number;
+};
+
+/** Something a card did to a plot, kept so the field can say what is going on in words. */
+export type PlotEffect = {
+  cardId: string;
+  source: string;
+  kind: "protect" | "pest" | "blocked" | "soil";
+  text: string;
+  year: number;
+  month: number;
 };
 
 export type Plot = {
   crop?: CropSlot;
   lastFamily?: Family;
   repeatPenaltyPending: boolean;
+  /** 牛糞たい肥 used on an empty plot: the next planting skips the repeat-planting penalty. */
+  soilPrepared?: boolean;
+  effects?: PlotEffect[];
 };
 
 export type HarvestRecord = {
   crop: string;
   quality: Quality;
   points: number;
+  year?: number;
   month: number;
   margin: number;
 };
@@ -44,6 +61,9 @@ export type LastRoll = {
 export type GameState = {
   schemaVersion: typeof GAME_SCHEMA_VERSION;
   gameId: string;
+  level: Level;
+  year: number;
+  years: number;
   month: number;
   deck: Card[];
   hand: Card[];
@@ -73,16 +93,20 @@ export type HarvestPreview = LastRoll & {
   cropLost: boolean;
 };
 
-export function createGame(options: { seed: number; gameId?: string }): GameState {
+export function createGame(options: { seed: number; gameId?: string; level?: Level }): GameState {
   const initialRandomState = createRandomState(options.seed);
   const gameId = options.gameId ?? `game-${initialRandomState}`;
-  const cards = expandDeck(cardDefs).map((card) => ({ ...card, instanceId: `${gameId}-${card.instanceId}` }));
+  const level = options.level ?? "hard";
+  const cards = expandDeck(cardDefsForLevel(level)).map((card) => ({ ...card, instanceId: `${gameId}-${card.instanceId}` }));
   const shuffled = shuffleWithState(cards, initialRandomState);
   const { hand, deck } = dealStartingHand(shuffled.items);
 
   return {
     schemaVersion: GAME_SCHEMA_VERSION,
     gameId,
+    level,
+    year: 1,
+    years: LEVELS[level].years,
     month: 1,
     deck,
     hand,
@@ -124,7 +148,7 @@ export function getLegalMoves(state: GameState): GameMove[] {
     }
     if (card.type === "material") {
       state.plots.forEach((_, plotIndex) => {
-        if (!plotActionUsed(state, plotIndex)) moves.push({ kind: "material", cardId: card.instanceId, plotIndex });
+        if (!plotActionUsed(state, plotIndex) && materialHasTarget(state, card, plotIndex)) moves.push({ kind: "material", cardId: card.instanceId, plotIndex });
       });
     }
     if (card.type !== "pest" && card.type !== "weather") moves.push({ kind: "discard", cardId: card.instanceId });
@@ -153,6 +177,7 @@ export function getCardAvailability(state: GameState, cardId: string): CardAvail
   if (state.plots.every((_, plotIndex) => plotActionUsed(state, plotIndex))) {
     return { playable: false, message: "今月は全区画が行動済み" };
   }
+  if (card.type === "material") return { playable: false, message: "野菜が育っている区画に使う" };
   if (card.type === "seed" || card.type === "seedling") {
     if (!card.plantMonths?.includes(state.month)) return { playable: false, message: `植え付けは${formatMonths(card.plantMonths)}` };
     return { playable: false, message: "空き区画がない" };
@@ -194,7 +219,24 @@ export function getMoveError(state: GameState, move: GameMove): string | undefin
     return undefined;
   }
   if (card.type !== "material") return "資材カードを選ぶ。";
+  if (!materialHasTarget(state, card, move.plotIndex)) return `${card.name}は野菜が育っている区画に使う。`;
   return undefined;
+}
+
+/** 牛糞たい肥 also prepares an empty plot; every other material needs a growing crop to act on. */
+export function materialHasTarget(state: GameState, card: Card, plotIndex: number): boolean {
+  const plot = state.plots[plotIndex];
+  if (!plot) return false;
+  if (card.id === "compost") return true;
+  return Boolean(plot.crop && !plot.crop.harvested);
+}
+
+export function currentTurn(state: Pick<GameState, "year" | "month">): number {
+  return (state.year - 1) * LAST_MONTH + state.month;
+}
+
+function effectAt(state: GameState, card: Card, kind: PlotEffect["kind"], text: string): PlotEffect {
+  return { cardId: card.id, source: card.name, kind, text, year: state.year, month: state.month };
 }
 
 export function applyGameMove(state: GameState, move: GameMove): GameTransition {
@@ -211,31 +253,81 @@ export function applyGameMove(state: GameState, move: GameMove): GameTransition 
 
   if (move.kind === "plant") {
     const plot = state.plots[move.plotIndex];
-    const repeatPenaltyPending = plot.lastFamily === card.family;
+    const sameFamily = plot.lastFamily === card.family;
+    const repeatPenaltyPending = sameFamily && !plot.soilPrepared;
+    const effects: PlotEffect[] = plot.soilPrepared
+      ? [
+          {
+            cardId: "compost",
+            source: "牛糞たい肥",
+            kind: "soil",
+            text: sameFamily ? "土づくり済み：連作障害を防いだ" : "土づくり済みのふかふかの土",
+            year: state.year,
+            month: state.month,
+          },
+        ]
+      : [];
     const plots = state.plots.map((item, index) =>
       index === move.plotIndex
         ? {
             ...item,
-            crop: { plant: card, plantedMonth: state.month, harvested: false, pestPenalty: 0, protectedTurns: 0 },
+            crop: { plant: card, plantedMonth: state.month, plantedTurn: currentTurn(state), harvested: false, pestPenalty: 0, protectedTurns: 0 },
             repeatPenaltyPending,
+            soilPrepared: false,
+            effects,
             lastFamily: card.family,
           }
         : item,
     );
     const next = markPlotAction(removeCard({ ...state, plots }, card), move.plotIndex, actionRecordFor(card));
-    const repeatText = repeatPenaltyPending ? " 同じ科の連作なので、収穫時に品質が1段階下がる。" : "";
+    const repeatText = repeatPenaltyPending
+      ? " 同じ科の連作なので、収穫時に品質が1段階下がる。"
+      : sameFamily && plot.soilPrepared
+        ? " 同じ科だが、たい肥の土づくりで連作障害を防いだ。"
+        : "";
     return { state: next, messages: [`区画${move.plotIndex + 1}に${card.name}を植えた。${repeatText}`] };
   }
 
   if (move.kind === "material") {
+    let resultText = "";
     const plots = state.plots.map((plot, index) => {
       if (index !== move.plotIndex) return plot;
-      if (card.id === "compost") return { ...plot, repeatPenaltyPending: false };
-      if (plot.crop && card.id === "ladybug") {
-        return { ...plot, crop: { ...plot.crop, pestPenalty: 0, protectedTurns: Math.max(plot.crop.protectedTurns, 1) } };
+      const effects = plot.effects ?? [];
+      if (card.id === "compost") {
+        if (!plot.crop) {
+          resultText = "土づくりをした。次に植える野菜は連作障害にならない。";
+          return { ...plot, soilPrepared: true, effects: [effectAt(state, card, "soil", "土づくり：次に植える野菜の連作障害を防ぐ")] };
+        }
+        if (plot.repeatPenaltyPending) {
+          resultText = "連作障害をなくした。";
+          return { ...plot, repeatPenaltyPending: false, effects: [...effects, effectAt(state, card, "soil", "連作障害をなくした")] };
+        }
+        resultText = "土が元気になり、1か月のあいだ収穫値+1。";
+        return {
+          ...plot,
+          crop: { ...plot.crop, protectedTurns: Math.max(plot.crop.protectedTurns, 1) },
+          effects: [...effects, effectAt(state, card, "protect", "土づくり：収穫値+1")],
+        };
       }
-      if (plot.crop && ["tunnel", "mulch", "support-net", "hand-pollination", "spring-cover", "autumn-cover"].includes(card.id)) {
-        return { ...plot, crop: { ...plot.crop, protectedTurns: Math.max(plot.crop.protectedTurns, 2) } };
+      if (plot.crop && card.id === "ladybug") {
+        const hadPest = plot.crop.pestPenalty > 0;
+        resultText = hadPest ? "害虫を食べてくれた。1か月保護する。" : "1か月、害虫から守ってくれる。";
+        return {
+          ...plot,
+          crop: { ...plot.crop, pestPenalty: 0, protectedTurns: Math.max(plot.crop.protectedTurns, 1) },
+          effects: [
+            ...effects.filter((effect) => effect.kind !== "pest"),
+            effectAt(state, card, "protect", hadPest ? "害虫を退治・保護で収穫値+1" : "害虫から守る・保護で収穫値+1"),
+          ],
+        };
+      }
+      if (plot.crop) {
+        resultText = "2か月のあいだ保護する（収穫値+1・害虫を1回防ぐ）。";
+        return {
+          ...plot,
+          crop: { ...plot.crop, protectedTurns: Math.max(plot.crop.protectedTurns, 2) },
+          effects: [...effects, effectAt(state, card, "protect", "保護：収穫値+1・害虫を1回防ぐ")],
+        };
       }
       return plot;
     });
@@ -244,7 +336,7 @@ export function applyGameMove(state: GameState, move: GameMove): GameTransition 
       move.plotIndex,
       actionRecordFor(card),
     );
-    return { state: next, messages: [`区画${move.plotIndex + 1}に${card.name}を使った。${card.effect ?? ""}`] };
+    return { state: next, messages: [`区画${move.plotIndex + 1}に${card.name}を使った。${resultText}`] };
   }
 
   const random = nextRandom(state.randomState);
@@ -253,9 +345,10 @@ export function applyGameMove(state: GameState, move: GameMove): GameTransition 
   const plot = state.plots[move.plotIndex];
   const plots = state.plots.map((item, index) => {
     if (index !== move.plotIndex || !item.crop) return item;
-    if (preview.cropLost) return { ...item, crop: undefined, repeatPenaltyPending: false };
+    if (preview.cropLost) return { ...item, crop: undefined, repeatPenaltyPending: false, effects: [] };
     if (!preview.success) return item;
-    return { ...item, crop: { ...item.crop, harvested: true }, repeatPenaltyPending: false };
+    // A harvested crop leaves the plot; the family stays recorded for the repeat-planting rule.
+    return { ...item, crop: undefined, repeatPenaltyPending: false, effects: [] };
   });
   const harvests = preview.quality
     ? [
@@ -264,6 +357,7 @@ export function applyGameMove(state: GameState, move: GameMove): GameTransition 
           crop: plot.crop?.plant.crop ?? card.crop ?? card.name,
           quality: preview.quality,
           points: preview.points,
+          year: state.year,
           month: state.month,
           margin: preview.margin,
         },
@@ -296,32 +390,49 @@ export function applyGameMove(state: GameState, move: GameMove): GameTransition 
 
 export function advanceMonth(state: GameState): GameTransition {
   if (state.gameOver) return { state, messages: ["ゲームは終了している。"], error: "ゲームは終了している。" };
-  const nextMonth = state.month + 1;
+  const years = state.years ?? 1;
+  const finished = state.month >= LAST_MONTH && state.year >= years;
+  const newYear = state.month >= LAST_MONTH && !finished;
+  const nextMonth = newYear ? 1 : state.month + 1;
+  const nextYear = newYear ? state.year + 1 : state.year;
+  const nextTurn = currentTurn(state) + 1;
+  const lastTurn = years * LAST_MONTH;
   const weather = state.weather ? (state.weather.turns > 1 ? { ...state.weather, turns: state.weather.turns - 1 } : undefined) : undefined;
-  const plots = state.plots.map((plot) =>
-    plot.crop && plot.crop.protectedTurns > 0
-      ? { ...plot, crop: { ...plot.crop, protectedTurns: plot.crop.protectedTurns - 1 } }
-      : plot,
-  );
+  const witherMessages: string[] = [];
+  const plots = state.plots.map((plot, index) => {
+    if (plot.crop && !finished && isCropPastSeason(plot.crop, nextTurn, lastTurn)) {
+      witherMessages.push(`区画${index + 1}の${plot.crop.plant.crop}は収穫時期を過ぎて枯れた。畑を片付けた。`);
+      return { ...plot, crop: undefined, repeatPenaltyPending: false, effects: [] };
+    }
+    if (plot.crop && plot.crop.protectedTurns > 0) {
+      const protectedTurns = plot.crop.protectedTurns - 1;
+      // Protection that has run out no longer needs to be listed on the plot.
+      const effects = protectedTurns > 0 ? plot.effects : (plot.effects ?? []).filter((effect) => effect.kind !== "protect");
+      return { ...plot, crop: { ...plot.crop, protectedTurns }, effects };
+    }
+    return plot;
+  });
   const eventTick = tickLockedEvents(state);
-  if (nextMonth > LAST_MONTH) {
+  if (finished) {
     return {
       state: { ...state, ...eventTick, plots, weather, lastRoll: undefined, gameOver: true },
-      messages: [`12月終了。最終スコアは${scoreGame(state)}点。`],
+      messages: [`${years > 1 ? `${state.year}年目の` : ""}12月終了。最終スコアは${scoreGame(state)}点。`],
     };
   }
   const prepared: GameState = {
     ...state,
     ...eventTick,
+    year: nextYear,
     month: nextMonth,
     plots,
     weather,
     lastRoll: undefined,
+    plotActions: newYear ? state.plotActions.map((row) => row.map(() => undefined)) : state.plotActions,
   };
   const drawn = drawCards(prepared, MONTHLY_DRAW_COUNT);
   return {
     state: drawn.state,
-    messages: [`${nextMonth}月開始。月末処理で山札を${MONTHLY_DRAW_COUNT}枚引く。`, ...drawn.messages],
+    messages: [`${newYear ? `${nextYear}年目の` : ""}${nextMonth}月開始。月末処理で山札を${MONTHLY_DRAW_COUNT}枚引く。`, ...witherMessages, ...drawn.messages],
   };
 }
 
@@ -363,8 +474,9 @@ export function previewHarvest(state: GameState, card: Card, plotIndex: number, 
   const total = die + modifier;
   const margin = total - difficulty;
   const baseQuality = margin > 0 ? qualityFromMargin(margin) : undefined;
-  const quality = baseQuality ? applyRepeatPenalty(baseQuality, plot.repeatPenaltyPending) : undefined;
-  const cropLost = !baseQuality && difficulty >= 4 && margin <= -2;
+  const guaranteed = LEVELS[state.level ?? "hard"].guaranteedHarvest;
+  const quality = (baseQuality ? applyRepeatPenalty(baseQuality, plot.repeatPenaltyPending) : undefined) ?? (guaranteed ? "良" : undefined);
+  const cropLost = !quality && difficulty >= 4 && margin <= -2;
   return {
     die,
     modifier,
@@ -378,18 +490,65 @@ export function previewHarvest(state: GameState, card: Card, plotIndex: number, 
   };
 }
 
-export function getHarvestModifier(state: GameState, plotIndex: number): number {
+export type HarvestModifierBreakdown = {
+  companion: number;
+  companionWith?: string;
+  protection: number;
+  pest: number;
+  weather: number;
+  total: number;
+};
+
+export function getHarvestModifierBreakdown(state: GameState, plotIndex: number): HarvestModifierBreakdown {
   const plot = state.plots[plotIndex];
-  if (!plot) return 0;
+  if (!plot) return { companion: 0, protection: 0, pest: 0, weather: 0, total: 0 };
   const crop = plot.crop?.plant.crop;
-  const companionBonus =
-    crop &&
-    [state.plots[plotIndex - 1], state.plots[plotIndex + 1]]
-      .filter(Boolean)
-      .some((neighbor) => neighbor.crop?.plant.crop && isCompanionCrop(crop, neighbor.crop.plant.crop))
-      ? 1
-      : 0;
-  return companionBonus + (plot.crop?.protectedTurns ? 1 : 0) - (plot.crop?.pestPenalty ?? 0) - (state.weather?.harvestPenalty ?? 0);
+  const partner = crop
+    ? [state.plots[plotIndex - 1], state.plots[plotIndex + 1]]
+        .filter(Boolean)
+        .map((neighbor) => neighbor.crop?.plant.crop)
+        .find((neighborCrop) => neighborCrop && isCompanionCrop(crop, neighborCrop))
+    : undefined;
+  const companion = partner ? 1 : 0;
+  const protection = plot.crop?.protectedTurns ? 1 : 0;
+  const pest = -(plot.crop?.pestPenalty ?? 0);
+  const weather = -(state.weather?.harvestPenalty ?? 0);
+  return { companion, companionWith: partner, protection, pest, weather, total: companion + protection + pest + weather };
+}
+
+export function getHarvestModifier(state: GameState, plotIndex: number): number {
+  return getHarvestModifierBreakdown(state, plotIndex).total;
+}
+
+export type HarvestOdds = { success: number; 秀: number; 優: number; 良: number };
+
+/** Probability of each outcome over the six die faces, without consuming randomness. */
+export function getHarvestOdds(state: GameState, cardId: string, plotIndex: number): HarvestOdds {
+  const card = state.hand.find((item) => item.instanceId === cardId);
+  const odds: HarvestOdds = { success: 0, 秀: 0, 優: 0, 良: 0 };
+  if (!card || !state.plots[plotIndex]?.crop) return odds;
+  for (let die = 1; die <= 6; die += 1) {
+    const quality = previewHarvest(state, card, plotIndex, die).quality;
+    if (quality) {
+      odds[quality] += 1;
+      odds.success += 1;
+    }
+  }
+  return { success: odds.success / 6, 秀: odds.秀 / 6, 優: odds.優 / 6, 良: odds.良 / 6 };
+}
+
+/**
+ * A crop withers when no harvest month is left in its life: from `turn` up to 12 months after planting
+ * (and not past the end of the game).
+ */
+export function isCropPastSeason(crop: CropSlot, turn: number, lastTurn: number = LAST_MONTH): boolean {
+  if (crop.harvested) return false;
+  const planted = crop.plantedTurn ?? crop.plantedMonth;
+  const end = Math.min(planted + LAST_MONTH - 1, lastTurn);
+  for (let t = turn; t <= end; t += 1) {
+    if (crop.plant.harvestMonths?.includes(((t - 1) % LAST_MONTH) + 1)) return false;
+  }
+  return true;
 }
 
 export function plotActionUsed(state: GameState, plotIndex: number): boolean {
@@ -421,12 +580,22 @@ export function scoreGame(state: Pick<GameState, "harvests">): number {
   return state.harvests.reduce((total, harvest) => total + harvest.points, 0);
 }
 
-export function evaluateScore(total: number): string {
-  if (total >= 25) return "伝説の農家";
-  if (total >= 15) return "名人農家";
-  if (total >= 10) return "一人前農家";
-  if (total >= 5) return "見習い農家";
-  return "芽が出たばかり";
+/** Solo rating ladder, lowest first. */
+export const RANKS = [
+  { min: 0, name: "芽が出たばかり" },
+  { min: 5, name: "見習い農家" },
+  { min: 10, name: "一人前農家" },
+  { min: 15, name: "名人農家" },
+  { min: 25, name: "伝説の農家" },
+] as const;
+
+/** The ladder scales with the length of the game: each year of play raises every line. */
+export function ranksFor(years = 1): { min: number; name: string }[] {
+  return RANKS.map((rank) => ({ min: rank.min * years, name: rank.name }));
+}
+
+export function evaluateScore(total: number, years = 1): string {
+  return [...ranksFor(years)].reverse().find((rank) => total >= rank.min)?.name ?? RANKS[0].name;
 }
 
 function triggerEvent(state: GameState, card: Card): GameTransition {
@@ -447,8 +616,8 @@ function triggerEvent(state: GameState, card: Card): GameTransition {
   const sorted = [...candidates].sort((a, b) => {
     const aDifficulty = a.plot.crop?.plant.difficulty ?? 0;
     const bDifficulty = b.plot.crop?.plant.difficulty ?? 0;
-    const aAge = state.month - (a.plot.crop?.plantedMonth ?? state.month);
-    const bAge = state.month - (b.plot.crop?.plantedMonth ?? state.month);
+    const aAge = currentTurn(state) - (a.plot.crop?.plantedTurn ?? currentTurn(state));
+    const bAge = currentTurn(state) - (b.plot.crop?.plantedTurn ?? currentTurn(state));
     return card.id === "cutworm" ? aAge - bAge || bDifficulty - aDifficulty : bDifficulty - aDifficulty;
   });
   const random = nextRandom(state.randomState);
@@ -456,11 +625,23 @@ function triggerEvent(state: GameState, card: Card): GameTransition {
   const wasProtected = Boolean(chosen.plot.crop?.protectedTurns);
   const plots = state.plots.map((plot, index) => {
     if (index !== chosen.index || !plot.crop) return plot;
+    const effects = plot.effects ?? [];
     if (plot.crop.protectedTurns > 0) {
-      return { ...plot, crop: { ...plot.crop, protectedTurns: plot.crop.protectedTurns - 1 } };
+      const protectedTurns = plot.crop.protectedTurns - 1;
+      const guard = [...effects].reverse().find((effect) => effect.kind === "protect");
+      const kept = protectedTurns > 0 ? effects : effects.filter((effect) => effect.kind !== "protect");
+      return {
+        ...plot,
+        crop: { ...plot.crop, protectedTurns },
+        effects: [...kept, effectAt(state, card, "blocked", `${guard ? guard.source : "保護"}で被害を防いだ`)],
+      };
     }
     const extra = card.id === "cutworm" && (plot.crop.plant.difficulty ?? 0) >= 4 ? 2 : card.pestPenalty ?? 1;
-    return { ...plot, crop: { ...plot.crop, pestPenalty: plot.crop.pestPenalty + extra } };
+    return {
+      ...plot,
+      crop: { ...plot.crop, pestPenalty: plot.crop.pestPenalty + extra },
+      effects: [...effects, effectAt(state, card, "pest", `収穫値−${extra}（てんとう虫で退治できる）`)],
+    };
   });
   const protectedText = wasProtected
     ? "保護効果で軽減した。"
@@ -516,7 +697,7 @@ function modifierText(value: number): string {
 
 function formatMonths(months?: readonly number[]): string {
   if (!months?.length) return "未設定";
-  return `${months.map((month) => `${month}月`).join("・")}`;
+  return formatMonthRanges(months);
 }
 
 function dealStartingHand(cards: readonly Card[]): { hand: Card[]; deck: Card[] } {

@@ -1,4 +1,4 @@
-import { cardDefs, expandDeck, formatMonthRanges, type Card } from "./cards";
+import { cardDefs, cardDefsForLevel, expandDeck, formatMonthRanges, type Card } from "./cards";
 import {
   advanceMonth,
   applyGameMove,
@@ -6,7 +6,10 @@ import {
   evaluateScore,
   getCardAvailability,
   getHarvestModifier,
+  getHarvestModifierBreakdown,
+  getHarvestOdds,
   getLegalMoves,
+  getMoveError,
   previewHarvest,
   type CropSlot,
   type GameState,
@@ -140,9 +143,165 @@ const tests: Test[] = [
     },
   },
   {
+    name: "補正の内訳と成功率をダイスを消費せずに示す",
+    run: () => {
+      const harvestCard = makeCard("komatsuna-harvest", "odds-komatsuna-harvest");
+      const state: GameState = {
+        ...createGame({ seed: 6 }),
+        month: 4,
+        hand: [harvestCard],
+        weather: { name: "長雨", turns: 1, harvestPenalty: 1 },
+        plots: [
+          { crop: { ...makeCrop("komatsuna-seed", "odds-komatsuna", 3), pestPenalty: 1 }, repeatPenaltyPending: false },
+          { crop: makeCrop("carrot-seed", "odds-carrot", 3), repeatPenaltyPending: false },
+          { repeatPenaltyPending: false },
+          { repeatPenaltyPending: false },
+        ],
+      };
+      const breakdown = getHarvestModifierBreakdown(state, 0);
+      assertDeepEqual(breakdown, { companion: 1, companionWith: "ニンジン", protection: 0, pest: -1, weather: -1, total: -1 });
+      assertEqual(getHarvestModifier(state, 0), -1);
+      const odds = getHarvestOdds(state, harvestCard.instanceId, 0);
+      // die + (-1) > 1 succeeds for die 3..6
+      assertEqual(Math.round(odds.success * 6), 4);
+      assertEqual(Math.round(odds.秀 * 6), 2);
+      assertEqual(Math.round(odds.優 * 6), 1);
+      assertEqual(Math.round(odds.良 * 6), 1);
+      assertEqual(state.randomState, createGame({ seed: 6 }).randomState);
+    },
+  },
+  {
+    name: "収穫時期を過ぎた作物は月末に枯れて区画が空く",
+    run: () => {
+      const state: GameState = {
+        ...createGame({ seed: 7 }),
+        month: 6,
+        deck: [],
+        plots: [
+          { crop: makeCrop("lettuce-seedling", "wither-lettuce", 3), repeatPenaltyPending: true, lastFamily: "キク科" },
+          { crop: makeCrop("komatsuna-seed", "keep-komatsuna", 5), repeatPenaltyPending: false },
+          { repeatPenaltyPending: false },
+          { repeatPenaltyPending: false },
+        ],
+      };
+      // リーフレタスは4〜5月・10〜11月収穫なので7月でもまだ枯れない
+      const july = advanceMonth(state).state;
+      assert(july.plots[0].crop, "秋の収穫期が残る作物を枯らしてしまった");
+      const december = advanceMonth({ ...july, month: 11 });
+      assertEqual(december.state.plots[0].crop, undefined);
+      assertEqual(december.state.plots[0].lastFamily, "キク科");
+      assert(december.messages.some((message) => message.includes("枯れた")), "枯れた理由が伝わらない");
+    },
+  },
+  {
+    name: "難易度ごとに山札の野菜とできごとを変える",
+    run: () => {
+      const crops = (level: "easy" | "normal" | "hard") => new Set(cardDefsForLevel(level).flatMap((card) => (card.crop ? [card.crop] : [])));
+      const hasEvents = (level: "easy" | "normal" | "hard") => cardDefsForLevel(level).some((card) => card.type === "pest" || card.type === "weather");
+      assertEqual(crops("easy").size, 5);
+      assertEqual(crops("normal").size, 14);
+      assertEqual(hasEvents("easy"), false);
+      assertEqual(hasEvents("normal"), false);
+      assertEqual(hasEvents("hard"), true);
+      const easy = createGame({ seed: 8, level: "easy" });
+      assertEqual(easy.level, "easy");
+      assert([...easy.deck, ...easy.hand].every((card) => card.type !== "pest" && card.type !== "weather"), "初級の山札にできごとが入っている");
+      assertEqual(createGame({ seed: 8 }).level, "hard");
+    },
+  },
+  {
+    name: "初級では収穫が失敗せず最低でも良になる",
+    run: () => {
+      const harvestCard = makeCard("spinach-harvest", "easy-spinach-harvest");
+      const plots: Plot[] = [
+        { crop: makeCrop("spinach-seed", "easy-spinach", 2), repeatPenaltyPending: true },
+        { repeatPenaltyPending: false },
+        { repeatPenaltyPending: false },
+        { repeatPenaltyPending: false },
+      ];
+      const easy: GameState = { ...createGame({ seed: 9, level: "easy" }), month: 4, hand: [harvestCard], plots };
+      assertEqual(previewHarvest(easy, harvestCard, 0, 1).quality, "良");
+      assertEqual(getHarvestOdds(easy, harvestCard.instanceId, 0).success, 1);
+      const hard: GameState = { ...easy, level: "hard" };
+      assertEqual(previewHarvest(hard, harvestCard, 0, 1).quality, undefined);
+    },
+  },
+  {
+    name: "難易度ごとの年数を進めて最終年の12月で終わる",
+    run: () => {
+      assertEqual(createGame({ seed: 12, level: "easy" }).years, 1);
+      assertEqual(createGame({ seed: 12, level: "normal" }).years, 2);
+      assertEqual(createGame({ seed: 12, level: "hard" }).years, 3);
+      const normal: GameState = { ...createGame({ seed: 12, level: "normal" }), month: 12 };
+      const used = { ...normal, plotActions: normal.plotActions.map((row) => row.map(() => ({ cardName: "x", cardType: "seed" as const, kind: "plant" as const }))) };
+      const secondYear = advanceMonth(used).state;
+      assertEqual(secondYear.gameOver, false);
+      assertEqual(secondYear.year, 2);
+      assertEqual(secondYear.month, 1);
+      assert(secondYear.plotActions.every((row) => row.every((record) => record === undefined)), "新しい年の行動記録が残っている");
+      assertEqual(advanceMonth({ ...secondYear, month: 12 }).state.gameOver, true);
+      assertEqual(evaluateScore(20, 2), "一人前農家");
+    },
+  },
+  {
+    name: "収穫した区画は空になり、資材や害虫の効果を文字で残す",
+    run: () => {
+      const tunnel = makeCard("tunnel", "effect-tunnel");
+      const harvestCard = makeCard("komatsuna-harvest", "effect-harvest");
+      const base: GameState = {
+        ...createGame({ seed: 13, level: "normal" }),
+        month: 4,
+        hand: [tunnel, harvestCard],
+        plots: [
+          { crop: makeCrop("komatsuna-seed", "effect-komatsuna", 3), repeatPenaltyPending: false, lastFamily: "アブラナ科" },
+          { repeatPenaltyPending: false },
+          { repeatPenaltyPending: false },
+          { repeatPenaltyPending: false },
+        ],
+      };
+      assertEqual(getMoveError(base, { kind: "material", cardId: tunnel.instanceId, plotIndex: 1 })?.includes("育っている区画"), true);
+      const covered = applyGameMove(base, { kind: "material", cardId: tunnel.instanceId, plotIndex: 0 }).state;
+      assertEqual(covered.plots[0].effects?.[0]?.source, "トンネル");
+      assertEqual(covered.plots[0].effects?.[0]?.kind, "protect");
+      const nextMonth = { ...covered, month: 5, plotActions: covered.plotActions.map((row) => row.map(() => undefined)) };
+      const harvested = applyGameMove(nextMonth, { kind: "harvest", cardId: harvestCard.instanceId, plotIndex: 0 }).state;
+      assertEqual(harvested.harvests.length, 1);
+      assertEqual(harvested.plots[0].crop, undefined);
+      assertDeepEqual(harvested.plots[0].effects, []);
+      assertEqual(harvested.plots[0].lastFamily, "アブラナ科");
+    },
+  },
+  {
+    name: "空いた区画のたい肥は次の植え付けの連作障害を防ぐ",
+    run: () => {
+      const compost = makeCard("compost", "soil-compost");
+      const seed = makeCard("komatsuna-seed", "soil-komatsuna");
+      const base: GameState = {
+        ...createGame({ seed: 14, level: "normal" }),
+        month: 3,
+        hand: [compost, seed],
+        plots: [
+          { repeatPenaltyPending: false, lastFamily: "アブラナ科" },
+          { repeatPenaltyPending: false },
+          { repeatPenaltyPending: false },
+          { repeatPenaltyPending: false },
+        ],
+      };
+      const prepared = applyGameMove(base, { kind: "material", cardId: compost.instanceId, plotIndex: 0 }).state;
+      assertEqual(prepared.plots[0].soilPrepared, true);
+      const planted = applyGameMove(
+        { ...prepared, month: 4, plotActions: prepared.plotActions.map((row) => row.map(() => undefined)) },
+        { kind: "plant", cardId: seed.instanceId, plotIndex: 0 },
+      ).state;
+      assertEqual(planted.plots[0].repeatPenaltyPending, false);
+      assertEqual(planted.plots[0].soilPrepared, false);
+      assertEqual(planted.plots[0].effects?.[0]?.text.includes("連作障害を防いだ"), true);
+    },
+  },
+  {
     name: "12月末でゲームを終了する",
     run: () => {
-      const state: GameState = { ...createGame({ seed: 5 }), month: 12, deck: [] };
+      const state: GameState = { ...createGame({ seed: 5 }), month: 12, year: 3, deck: [] };
       const ended = advanceMonth(state).state;
       assertEqual(ended.gameOver, true);
       assertEqual(ended.month, 12);
@@ -205,6 +364,7 @@ function makeCrop(id: string, instanceId: string, plantedMonth: number): CropSlo
   return {
     plant: makeCard(id, instanceId),
     plantedMonth,
+    plantedTurn: plantedMonth,
     harvested: false,
     pestPenalty: 0,
     protectedTurns: 0,

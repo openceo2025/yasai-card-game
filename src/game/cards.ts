@@ -276,3 +276,34 @@ export function formatMonthRanges(months?: readonly number[]): string {
   }
   return ranges.map(({ start, end }) => (start === end ? `${start}月` : `${start}〜${end}月`)).join("・");
 }
+
+export type Level = "easy" | "normal" | "hard";
+
+export type LevelDef = {
+  id: Level;
+  name: string;
+  /** Crops that appear in the deck; undefined means every crop. */
+  crops?: readonly string[];
+  /** Whether pest and weather cards are shuffled in. */
+  events: boolean;
+  /** Harvest can never fail: a missed roll still yields the lowest quality. */
+  guaranteedHarvest: boolean;
+  /** How many years (12 months each) one game lasts. */
+  years: number;
+};
+
+export const LEVELS: Record<Level, LevelDef> = {
+  easy: { id: "easy", name: "初級", crops: ["ホウレンソウ", "コマツナ", "リーフレタス", "カブ", "エダマメ"], events: false, guaranteedHarvest: true, years: 1 },
+  normal: { id: "normal", name: "中級", events: false, guaranteedHarvest: false, years: 2 },
+  hard: { id: "hard", name: "上級", events: true, guaranteedHarvest: false, years: 3 },
+};
+
+/** Card definitions dealt at a level: fewer crops on 初級, harmful events only on 上級. */
+export function cardDefsForLevel(level: Level, defs: CardDef[] = cardDefs): CardDef[] {
+  const rule = LEVELS[level];
+  return defs.filter((card) => {
+    if (card.type === "pest" || card.type === "weather") return rule.events;
+    if (card.type === "material") return true;
+    return !rule.crops || (card.crop !== undefined && rule.crops.includes(card.crop));
+  });
+}

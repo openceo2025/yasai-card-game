@@ -1,14 +1,19 @@
 {
   "name": "yasai-card-game",
-  "version": "0.3.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite --configLoader runner --host 127.0.0.1 --port 5175",
+    "dev:app": "vite --configLoader runner --config app/vite.config.ts",
     "build": "tsc -b && vite build --configLoader runner",
+    "build:app": "tsc -p app/tsconfig.json && vite build --configLoader runner --config app/vite.config.ts",
     "test": "tsx src/game/engine.test.ts",
-    "check": "npm run test && npm run build",
+    "check": "npm run test && npm run build && npm run build:app",
     "preview": "vite preview --configLoader runner",
+    "preview:app": "vite preview --configLoader runner --config app/vite.config.ts",
+    "start:app": "npm run build:app && npm run preview:app",
+    "build:artifact": "npm run build:app && node app/build-artifact.mjs",
     "simulate": "tsx src/game/simulate-cli.ts"
   },
   "dependencies": {

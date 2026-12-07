@@ -319,6 +319,33 @@
 
 現在はバックエンド、アカウント、クラウド保存、オンライン対戦、マッチメイキング、課金、運営画面を持たない静的なブラウザPoCです。ゲーム状態の永続保存もありません。また、このフォルダ自体は現時点で Git 管理されていません。
 
+## 本番版アプリ（app/）
+
+2026-09-26 に、スマートフォン向けの本番Webアプリ v1.0 を `app/` に新設した。試作版（ルートの `index.html`・`src/VeggieCardGame.tsx`・`src/styles.css`）とはファイルを混ぜず、共有するのは `src/game/` のルールエンジンだけとする。試作版のデザインは本番版では参照しない。
+
+- `app/vite.config.ts`・`app/tsconfig.json`: 本番版専用の設定。`@engine/*` が `src/game/*` を指す。ビルド先は `app/dist/`（生成物）。
+- `app/src/art/`: 野菜・できごと・資材・背景・マスコットのSVGイラスト（画像ファイルを使わずコードで描く）。共有グラデーションは `defs.tsx` で1回だけ描画する。
+- `app/src/content/cardInfo.ts`: 図鑑やカード詳細に出す学習テキスト（育つまでの目安・ヒント・学べるポイント）。ルールの数値は置かない。
+- `app/src/lib/`: 画面状態（`store.ts`）、表示用の導出（`view.ts`）、保存（`persistence.ts`、キーは `yasai-app.*` で試作版と別）、効果音と振動（`feedback.ts`、WebAudio合成）。
+- `app/src/screens/`・`app/src/components/`: タイトル・ゲーム・リザルト画面と、収穫判定・月替わり・ガイド・各種シートの部品。
+- `app/public/`: PWAのマニフェスト、Service Worker（`sw.js`）、アイコン。
+
+難易度（`LEVELS`・`cardDefsForLevel` in `src/game/cards.ts`）は山札の中身と初級の「収穫必ず成功」をエンジン側で決める。`GameState.level` を持つため `GAME_SCHEMA_VERSION` は 3。
+
+難易度ごとの年数（初級1年・中級2年・上級3年）も `LEVELS` で決め、`GameState.year`/`years` で進行する（`GAME_SCHEMA_VERSION` は 4）。区画には `effects`（資材・病害虫の記録）と `soilPrepared`（空き区画へのたい肥）を持つ。
+
+ランキング（`app/src/lib/ranking.ts`）は claude.ai Artifact の `db` と `user` 機能を使う。表示名はアカウント名を使わず、リザルト画面でプレイヤーが入力するアーケード風の3文字（`NAME_CHARS`）だけを保存・表示する。共有の `scores/<userId>` に難易度ごとのベスト（`easy`/`normal`/`hard`、`*At`、`*Name`）、非公開の `data/users/<userId>/records` にベスト10を保存する。Artifact 公開時は `capabilities: {db: {rules: [{path: "scores", read: "view", write: "admin"}, {path: "scores/{self}", write: "interact"}]}, user: {}}` を宣言する（`user` は id のためだけで、`profile` スコープは使わない）。Artifact 外では `claude.use` がないので端末内の記録だけを表示する。公開用の1枚HTMLは `npm run build:artifact` で `app/dist-artifact/` に作る。
+
+コマンド: `npm run dev:app`（5180）、`npm run build:app`、`npm run preview:app`（0.0.0.0:5181）。`npm run check` はエンジンのテストと両方のビルドを実行する。
+
+本番版でルールに関わる表示（使えるか・理由・成功率・補正の内訳・称号）は必ずエンジンの関数（`getCardAvailability`、`getHarvestOdds`、`getHarvestModifierBreakdown`、`RANKS` など）から取り、画面側で再計算しない。v1.0 で加えたルール変更（収穫時期を過ぎた作物が枯れる）は [docs/rules-v1.0-production.md](docs/rules-v1.0-production.md) に記録している。
+
+## ルール v2.0（2026-12-08 確定・実装前）
+
+- 収穫カードを山札から外して「収穫カード置き場」から取る方式、くり返し収穫、冬越し野菜4種、育つまでの月数、野菜ごとの点数などを入れたルール v2.0 を [docs/rules-v2.0.md](docs/rules-v2.0.md) に確定した。種・苗カードと収穫カードのペアはゲームの根幹で、なくさない。
+- 実装の手順は [docs/implementation-plan-v2.md](docs/implementation-plan-v2.md)。実装が終わるまで、上の「本番版アプリ」の節は v1.x の説明のまま。
+- 数値を決めた試算モデルは `tools/rule-lab/`（アプリからは使わない。ルートの `tsconfig.json` の対象外）。
+
 ## 企画ルールと現行PoCの差
 
 この文書の前半は画像資料のルールブック v0.1 を中心に整理したものです。現行PoCには、遊びやすさの検証過程で次の差があります。これらを暗黙に「修正」せず、採用するルールを決めてからコード、シミュレーター、ルール文書を同時に合わせます。

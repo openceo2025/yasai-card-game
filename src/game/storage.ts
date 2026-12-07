@@ -10,13 +10,13 @@ export type SavedGame = {
 
 export type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
-export function loadSavedGame(storage: StorageLike): SavedGame | undefined {
+export function loadSavedGame(storage: StorageLike, key: string = SAVE_STORAGE_KEY): SavedGame | undefined {
   try {
-    const raw = storage.getItem(SAVE_STORAGE_KEY);
+    const raw = storage.getItem(key);
     if (!raw) return undefined;
     const candidate = JSON.parse(raw) as Partial<SavedGame>;
     if (!isValidGameState(candidate.state)) {
-      storage.removeItem(SAVE_STORAGE_KEY);
+      storage.removeItem(key);
       return undefined;
     }
     return {
@@ -29,19 +29,19 @@ export function loadSavedGame(storage: StorageLike): SavedGame | undefined {
   }
 }
 
-export function saveGame(storage: StorageLike, state: GameState, log: readonly string[]): string | undefined {
+export function saveGame(storage: StorageLike, state: GameState, log: readonly string[], key: string = SAVE_STORAGE_KEY): string | undefined {
   try {
     const savedAt = new Date().toISOString();
-    storage.setItem(SAVE_STORAGE_KEY, JSON.stringify({ savedAt, state, log: [...log].slice(0, 10) } satisfies SavedGame));
+    storage.setItem(key, JSON.stringify({ savedAt, state, log: [...log].slice(0, 10) } satisfies SavedGame));
     return savedAt;
   } catch {
     return undefined;
   }
 }
 
-export function clearSavedGame(storage: StorageLike): void {
+export function clearSavedGame(storage: StorageLike, key: string = SAVE_STORAGE_KEY): void {
   try {
-    storage.removeItem(SAVE_STORAGE_KEY);
+    storage.removeItem(key);
   } catch {
     // Storage can be unavailable in private browsing or locked-down environments.
   }
@@ -53,6 +53,9 @@ function isValidGameState(value: unknown): value is GameState {
   return (
     state.schemaVersion === GAME_SCHEMA_VERSION &&
     typeof state.gameId === "string" &&
+    Number.isInteger(state.year) &&
+    Number.isInteger(state.years) &&
+    (state.level === "easy" || state.level === "normal" || state.level === "hard") &&
     Number.isInteger(state.month) &&
     Number(state.month) >= 1 &&
     Number(state.month) <= LAST_MONTH &&
