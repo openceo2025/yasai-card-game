@@ -62,12 +62,14 @@ function isValidGameState(value: unknown): value is GameState {
     Array.isArray(state.deck) &&
     Array.isArray(state.hand) &&
     Array.isArray(state.discard) &&
+    Array.isArray(state.tray) &&
     Array.isArray(state.plots) &&
     state.plots.length === PLOT_COUNT &&
-    Array.isArray(state.plotActions) &&
-    state.plotActions.length === PLOT_COUNT &&
+    Array.isArray(state.plotActed) &&
+    state.plotActed.length === PLOT_COUNT &&
+    Number.isInteger(state.fetched) &&
     Array.isArray(state.harvests) &&
-    typeof state.lockedEvents === "object" &&
+    Array.isArray(state.withered) &&
     typeof state.gameOver === "boolean" &&
     Number.isInteger(state.randomState)
   );

@@ -13,8 +13,7 @@ import { feedback } from "../lib/feedback";
 import { rankProgress } from "../lib/view";
 
 const rankComment = [
-  "畑に芽が出たところ。次は収穫をめざそう！",
-  "はじめての収穫、おめでとう！",
+  "畑に芽が出たところ。次はもっと収穫をめざそう！",
   "季節を読んで育てられるようになったね。",
   "野菜たちがよろこぶ、すばらしい畑でした！",
   "伝説の農家！畑じゅうが笑顔でいっぱい。",
@@ -45,11 +44,12 @@ export function ResultScreen({
   onSkipRegister: () => void;
 }) {
   const score = scoreGame(game);
-  const rank = rankProgress(score, game.years);
+  const rank = rankProgress(score, game.level);
   const kinds = new Set(game.harvests.map((harvest) => harvest.crop));
-  const counts = new Map<string, number>();
-  game.harvests.forEach((harvest) => counts.set(harvest.crop, (counts.get(harvest.crop) ?? 0) + 1));
-  const favorite = [...counts.entries()].sort((a, b) => b[1] - a[1])[0];
+  const pointsByCrop = new Map<string, number>();
+  game.harvests.forEach((harvest) => pointsByCrop.set(harvest.crop, (pointsByCrop.get(harvest.crop) ?? 0) + harvest.points));
+  const favorite = [...pointsByCrop.entries()].sort((a, b) => b[1] - a[1])[0];
+  const qualityCount = (quality: string) => game.harvests.filter((harvest) => harvest.quality === quality).length;
   const seasonCounts = new Map<Season, number>();
   game.harvests.forEach((harvest) => seasonCounts.set(seasonOf(harvest.month), (seasonCounts.get(seasonOf(harvest.month)) ?? 0) + 1));
   const bestSeason = [...seasonCounts.entries()].sort((a, b) => b[1] - a[1])[0];
@@ -112,7 +112,7 @@ export function ResultScreen({
             <Icon name="next" size={16} />
           </button>
           <ol className="rank-ladder" aria-label="称号">
-            {ranksFor(game.years).map((item, index) => (
+            {ranksFor(game.level).map((item, index) => (
               <li key={item.name} className={index <= rank.tier ? "reached" : ""}>
                 <span>{item.min}</span>
                 <small>{item.name}</small>
@@ -142,21 +142,31 @@ export function ResultScreen({
               <dd>{game.harvests.length}回</dd>
             </div>
             <div>
-              <dt>育てた野菜の種類</dt>
+              <dt>品質</dt>
+              <dd>
+                秀 {qualityCount("秀")}・優 {qualityCount("優")}・良 {qualityCount("良")}
+              </dd>
+            </div>
+            <div>
+              <dt>収穫した野菜の種類</dt>
               <dd>{kinds.size}種類</dd>
             </div>
             <div>
-              <dt>いちばん収穫した野菜</dt>
+              <dt>いちばん点をくれた野菜</dt>
               <dd>
                 {favorite ? (
                   <>
                     <CropIcon crop={favorite[0]} className="inline-crop" mood="joy" />
-                    {favorite[0]}（{favorite[1]}回）
+                    {favorite[0]}（{favorite[1]}点）
                   </>
                 ) : (
                   "—"
                 )}
               </dd>
+            </div>
+            <div>
+              <dt>枯れてしまった野菜</dt>
+              <dd>{game.withered.length ? `${game.withered.length}回` : "なし"}</dd>
             </div>
             <div>
               <dt>収穫が多かった季節</dt>

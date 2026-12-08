@@ -64,6 +64,7 @@ export function RankingSheet({ profile, initialLevel, onClose }: { profile: Prof
 
   return (
     <Sheet title="ランキング" onClose={onClose} className="ranking-sheet">
+      <p className="fine-print board-note">ルールが新しくなった（v2）ので、ランキングと記録は v2 からはじまります。</p>
       <div className="tabs" role="tablist" aria-label="難易度">
         {levelOrder.map((item) => (
           <button key={item} type="button" role="tab" aria-selected={level === item} className={level === item ? `on lv-tab-${item}` : ""} onClick={() => setLevel(item)}>
@@ -102,7 +103,7 @@ export function RankingSheet({ profile, initialLevel, onClose }: { profile: Prof
                 <span className="board-name">
                   <strong className="arcade-name">{row.name}</strong>
                   {row.isMe ? <em>あなた</em> : null}
-                  <small>{evaluateScore(row.score, LEVELS[level].years)}</small>
+                  <small>{evaluateScore(row.score, level)}</small>
                 </span>
                 <span className="board-score">
                   <b>{row.score}</b>点<small>{shortDate(row.at)}</small>
@@ -121,7 +122,7 @@ export function RankingSheet({ profile, initialLevel, onClose }: { profile: Prof
               <span className="board-name">
                 <strong className="arcade-name">{entry.name ?? "---"}</strong>
                 <small>
-                  {evaluateScore(entry.score, LEVELS[level].years)}・{shortDate(entry.at)}
+                  {evaluateScore(entry.score, level)}・{shortDate(entry.at)}
                 </small>
               </span>
               <span className="board-score">
@@ -137,9 +138,9 @@ export function RankingSheet({ profile, initialLevel, onClose }: { profile: Prof
 
 export function LevelSheet({ profile, onPick, onClose }: { profile: Profile; onPick: (level: Level) => void; onClose: () => void }) {
   const info: Record<Level, { lead: string; points: string[] }> = {
-    easy: { lead: "はじめての人に・1年", points: ["野菜は5種類だけ", "収穫はかならず成功（最低でも良）", "病害虫や悪い天気は出ない"] },
-    normal: { lead: "慣れてきたら・2年", points: ["全14種類の野菜が登場", "サイコロ次第で収穫失敗も", "病害虫や悪い天気は出ない"] },
-    hard: { lead: "本気の農家に・3年", points: ["全14種類の野菜が登場", "アブラムシ・長雨・エルニーニョなども発生", "資材で畑を守るのがカギ"] },
+    easy: { lead: "はじめての人に・1年", points: ["野菜は6種類", "収穫はかならず成功（最低でも良）", "収穫カードを1か月に2枚取れる"] },
+    normal: { lead: "慣れてきたら・2年", points: ["全18種類。冬越し野菜も登場", "サイコロ次第で収穫失敗も", "収穫カードは1か月に1枚"] },
+    hard: { lead: "本気の農家に・3年", points: ["全18種類の野菜", "アブラムシ・長雨・台風などのできごと", "虫よけ資材とてんとう虫で畑を守ろう"] },
   };
   return (
     <Sheet title="むずかしさを選ぼう" onClose={onClose} className="level-sheet">

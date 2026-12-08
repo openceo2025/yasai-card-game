@@ -308,7 +308,7 @@
 
 ## 現在の実装スナップショット
 
-2026-07-19 時点では、次のものが実装されています。
+2026-07-19 時点では、次のものが実装されています（この節はその時点の記録。いまの構成は下の「本番版アプリ（app/）」と「ルール v2.0」の節を見る）。
 
 - `src/VeggieCardGame.tsx`: 1人用ゲーム画面とゲーム状態を持つ React コンポーネント。4区画、1月から12月、ドラッグ操作、モバイル向けクリック操作、収穫判定、ログ、終了評価を含む。
 - `src/game/cards.ts`: カード定義と枚数、科、植え付け月、収穫月、難易度、コンパニオン対応を持つ。現状は41定義・合計105枚だが、この数は変更時にコードから再確認する。
@@ -327,41 +327,46 @@
 - `app/src/art/`: 野菜・できごと・資材・背景・マスコットのSVGイラスト（画像ファイルを使わずコードで描く）。共有グラデーションは `defs.tsx` で1回だけ描画する。
 - `app/src/content/cardInfo.ts`: 図鑑やカード詳細に出す学習テキスト（育つまでの目安・ヒント・学べるポイント）。ルールの数値は置かない。
 - `app/src/lib/`: 画面状態（`store.ts`）、表示用の導出（`view.ts`）、保存（`persistence.ts`、キーは `yasai-app.*` で試作版と別）、効果音と振動（`feedback.ts`、WebAudio合成）。
-- `app/src/screens/`・`app/src/components/`: タイトル・ゲーム・リザルト画面と、収穫判定・月替わり・ガイド・各種シートの部品。
+- `app/src/screens/`・`app/src/components/`: タイトル・ゲーム・リザルト画面と、収穫判定・月替わり・ガイド・各種シートの部品。区画は `PlotBed.tsx`（「収穫カードをとる」「収穫する（成功率）」ボタン、補正をことばで示すバッジ、収穫期間の月の帯）、収穫カード置き場は `TraySheet.tsx`、月末の手札上限は `DiscardSheet.tsx`。
 - `app/public/`: PWAのマニフェスト、Service Worker（`sw.js`）、アイコン。
 
-難易度（`LEVELS`・`cardDefsForLevel` in `src/game/cards.ts`）は山札の中身と初級の「収穫必ず成功」をエンジン側で決める。`GameState.level` を持つため `GAME_SCHEMA_VERSION` は 3。
+ルールは v2.0（[docs/rules-v2.0.md](docs/rules-v2.0.md)、2026-12-08 実装）。`GAME_SCHEMA_VERSION` は 5 で、それより古い保存データは読み込まずに新しく始める。
 
-難易度ごとの年数（初級1年・中級2年・上級3年）も `LEVELS` で決め、`GameState.year`/`years` で進行する（`GAME_SCHEMA_VERSION` は 4）。区画には `effects`（資材・病害虫の記録）と `soilPrepared`（空き区画へのたい肥）を持つ。
+- 難易度（`LEVELS`・`cardDefsForLevel`・`harvestDefsForLevel`・`cropsForLevel` in `src/game/cards.ts`）が、山札と収穫カード置き場の中身、年数（`years`: 初級1・中級2・上級3）、できごとの有無（`events`）、初級の「収穫必ず成功」（`guaranteedHarvest`）、月に取れる収穫カードの枚数（`fetchPerMonth`: 初級2・中級/上級1）、称号ライン（`ranks`）を決める。
+- `GameState` は `deck`・`hand`・`discard`・`tray`（収穫カード置き場）・`plots`・`plotActed`・`fetched`・`weather`・`harvests`・`withered`・`randomState` を持つ。区画は `crop`（種・苗カード、収穫カード、資材、害虫、連作、植えたターン、収穫期間のターン、とれた回数）、`previous`（前作。次に植えるまで残る）、`soil`（たい肥の土づくり）。月の比較はかならずターン番号（`(year−1)*12+month`）で行う。
+- 称号ラインはシミュレーターの実測で決める: 一人前＝naive の下位10%、名人＝smart の中央値、伝説＝smart の上位5%（5の倍数に丸める）。いまは初級 40/55/75、中級 75/105/135、上級 100/130/165。カードや数値を変えたら測り直して `LEVELS` と rules-v2.0 の8章・14章を合わせる。
+- シミュレーター（`src/game/simulator.ts`）は `smart`・`naive`・`random` の3方針で、エンジンの合法手を選ぶだけ。`npm run simulate -- --games=2000 --seed=1`。平均点は `tools/rule-lab/` の試算モデルと ±1% 以内で一致している。
+- 試作版（ルートの画面）は v1 のエンジンを `src/prototype/game/` に凍結して使う。`src/game/` を変えても試作版には反映されない。
 
-ランキング（`app/src/lib/ranking.ts`）は claude.ai Artifact の `db` と `user` 機能を使う。表示名はアカウント名を使わず、リザルト画面でプレイヤーが入力するアーケード風の3文字（`NAME_CHARS`）だけを保存・表示する。共有の `scores/<userId>` に難易度ごとのベスト（`easy`/`normal`/`hard`、`*At`、`*Name`）、非公開の `data/users/<userId>/records` にベスト10を保存する。Artifact 公開時は `capabilities: {db: {rules: [{path: "scores", read: "view", write: "admin"}, {path: "scores/{self}", write: "interact"}]}, user: {}}` を宣言する（`user` は id のためだけで、`profile` スコープは使わない）。Artifact 外では `claude.use` がないので端末内の記録だけを表示する。公開用の1枚HTMLは `npm run build:artifact` で `app/dist-artifact/` に作る。
+ランキング（`app/src/lib/ranking.ts`）は claude.ai Artifact の `db` と `user` 機能を使う。表示名はアカウント名を使わず、リザルト画面でプレイヤーが入力するアーケード風の3文字（`NAME_CHARS`）だけを保存・表示する。v2 からは共有の `scores2/<userId>` に難易度ごとのベスト（`easy`/`normal`/`hard`、`*At`、`*Name`）、非公開の `data/users/<userId>/records2` にベスト10を保存する（v1 の `scores`・`records` とはまぜない）。端末内の記録は `yasai-app.profile.v2`（v1 からは設定と最後の名前だけ引き継ぐ）。Artifact 公開時は `capabilities: {db: {rules: [{path: "scores", read: "view", write: "admin"}, {path: "scores/{self}", write: "interact"}, {path: "scores2", read: "view", write: "admin"}, {path: "scores2/{self}", write: "interact"}]}, user: {}}` を宣言する（`user` は id のためだけで、`profile` スコープは使わない）。Artifact 外では `claude.use` がないので端末内の記録だけを表示する。公開用の1枚HTMLは `npm run build:artifact` で `app/dist-artifact/yasai-card-game.html` に作る（`<!DOCTYPE html>` から始まる完全な文書。これを Artifact の `index.html` として公開する）。公開中の Artifact は1つ（タイトル「やさいカードゲーム」、リンクを知っている全員に公開）で、更新するときは毎回ユーザーに確認する。
 
 コマンド: `npm run dev:app`（5180）、`npm run build:app`、`npm run preview:app`（0.0.0.0:5181）。`npm run check` はエンジンのテストと両方のビルドを実行する。
 
-本番版でルールに関わる表示（使えるか・理由・成功率・補正の内訳・称号）は必ずエンジンの関数（`getCardAvailability`、`getHarvestOdds`、`getHarvestModifierBreakdown`、`RANKS` など）から取り、画面側で再計算しない。v1.0 で加えたルール変更（収穫時期を過ぎた作物が枯れる）は [docs/rules-v1.0-production.md](docs/rules-v1.0-production.md) に記録している。
+本番版でルールに関わる表示（使えるか・理由・収穫期間・成功率・補正の内訳・称号）は必ずエンジンの関数（`getCardAvailability`、`getPlotInfo`、`getHarvestOdds`、`getHarvestModifierBreakdown`、`windowLabel`、`ranksFor`、`evaluateScore` など）から取り、画面側で再計算しない。v1.0 のルールは [docs/rules-v1.0-production.md](docs/rules-v1.0-production.md) に記録として残している（v2.0 で置き換え済み）。
 
-## ルール v2.0（2026-12-08 確定・実装前）
+## ルール v2.0（2026-12-08 確定・実装済み）
 
-- 収穫カードを山札から外して「収穫カード置き場」から取る方式、くり返し収穫、冬越し野菜4種、育つまでの月数、野菜ごとの点数などを入れたルール v2.0 を [docs/rules-v2.0.md](docs/rules-v2.0.md) に確定した。種・苗カードと収穫カードのペアはゲームの根幹で、なくさない。
-- 実装の手順は [docs/implementation-plan-v2.md](docs/implementation-plan-v2.md)。実装が終わるまで、上の「本番版アプリ」の節は v1.x の説明のまま。
+- 収穫カードを山札から外して「収穫カード置き場」から取る方式、くり返し収穫、冬越し野菜4種、育つまでの月数、野菜ごとの点数などを入れたルール v2.0 を [docs/rules-v2.0.md](docs/rules-v2.0.md) に確定し、エンジンと本番版アプリに実装した。種・苗カードと収穫カードのペアはゲームの根幹で、なくさない。
+- 実装の手順と受け入れ条件は [docs/implementation-plan-v2.md](docs/implementation-plan-v2.md)。ステージ11（公開中の Artifact を v2 に更新）も 2026-12-08 にユーザーの了承を得て済ませた。ランキングは v2 で新しく始まり、v1 の `scores` は表示しない。
 - 数値を決めた試算モデルは `tools/rule-lab/`（アプリからは使わない。ルートの `tsconfig.json` の対象外）。
 
 ## 企画ルールと現行PoCの差
 
-この文書の前半は画像資料のルールブック v0.1 を中心に整理したものです。現行PoCには、遊びやすさの検証過程で次の差があります。これらを暗黙に「修正」せず、採用するルールを決めてからコード、シミュレーター、ルール文書を同時に合わせます。
+この文書の前半は画像資料のルールブック v0.1 を中心に整理したものです。いまの本番版（ルール v2.0）には、遊びやすさの検証過程で次の差があります。これらを暗黙に「修正」せず、採用するルールを決めてからコード、シミュレーター、ルール文書を同時に合わせます。
 
-| 論点 | 画像資料・初期案 | 現行PoC |
+| 論点 | 画像資料・初期案 | 現行（本番版・ルール v2.0） |
 | --- | --- | --- |
-| 行動回数 | 全体で1か月に主行動1回 | 各区画で1か月に1回、最大4回 |
-| 土づくり | 土カードを置いた区画だけ使用可能 | 土カードは未実装、4区画すべて使用可能 |
-| ドロー | 毎月1枚 | 毎月1枚。初期手札は山札先頭5枚からイベントを除外するため、5枚未満になる場合がある |
-| 病害虫・天候 | 扱いの一部が未確定 | 引いた瞬間に自動発動し、期間中はロックされた手札として残る |
-| 栽培期間 | 栽培日数を学習情報として表示する案 | 植え付け月・収穫月だけを判定し、必要経過月数は未判定 |
-| 季節表示 | 複数の植え付け期・収穫期を正確に示す | UIは配列の先頭月から末尾月を連続範囲として表示するため、春秋作などを誤表示する |
+| 行動回数 | 全体で1か月に主行動1回 | 各区画で1か月に1回（植える・資材・収穫）、最大4回。収穫カードを取るのは区画の行動を使わない |
+| 土づくり | 土カードを置いた区画だけ使用可能 | 土カードは使わず、4区画すべて使用可能。たい肥を空き区画に使うと「土づくり」（次の野菜 +1・連作なし） |
+| 収穫物カード | 山札から引いて、収穫時期に置く | 山札に入れず、表向きの「収穫カード置き場」から取って種・苗とペアにする |
+| ドロー | 毎月1枚 | 毎月2枚（1年目の1月は引かない）。初期手札はホウレンソウの種＋できごと以外の4枚。手札は月末に7枚まで |
+| 病害虫・天候 | 扱いの一部が未確定 | 上級だけ。引いた瞬間に起きて手札には入らない。害虫は野菜について −1（虫よけ資材で防ぐ・てんとう虫で取る）、天気は全区画に −1〜−2 |
+| 栽培期間 | 栽培日数を学習情報として表示する案 | 野菜ごとの「育つまで」の月数を判定し、そのあとの収穫期間にだけ収穫できる。実際の栽培日数は図鑑に「一般地の目安」として表示 |
+| 季節表示 | 複数の植え付け期・収穫期を正確に示す | `formatMonthRanges` で `3〜5月・9〜10月` のように分かれた期間を正確に表示。区画の収穫期間は「来年の5〜6月」のように年つきで表示 |
 
-さらに、画面側のゲーム処理とシミュレーター側のゲーム処理は別々に実装されています。初期手札、イベント処理、合法手の判定などがずれる可能性があるため、現在のシミュレーション結果をそのまま画面版のバランス証明には使いません。
+画面（`app/`）とシミュレーターは同じエンジン `src/game/engine.ts` を使うので、同じ seed と同じ手なら同じ結果になります。試作版（ルートの画面）は凍結した v1 のエンジン（`src/prototype/game/`）で動き、上の表の v2 の内容は反映されません。
 
-2026-07-19 に現行コードで `steady` を5,000ゲーム実行した参考値は、平均3.45点、平均収穫0.96回、ゼロ点率35.22%、10点以上8.76%でした。`docs/` の古い結果より厳しく、10/20/30/40点の評価ラインと現在のプレイ結果は噛み合っていません。まずルールエンジンを共通化し、その後に同じバージョン・seed・試行数で基準値を取り直します。
+2026-12-08 にエンジンで各2,000ゲーム（seed 1）を回した参考値は、中級で smart 平均105.8点・naive 98.3点・random 90.2点、0点のゲームはどの難易度・方針でも0%でした。詳しい分布と称号ラインの根拠は [docs/rules-v2.0.md](docs/rules-v2.0.md) の8章・14章にあります。
 
 ## これからの実装方針
 

@@ -73,6 +73,24 @@ export function ArtDefs() {
           <stop offset="0" stopColor="#a6dc7c" />
           <stop offset="1" stopColor="#4f9a3f" />
         </radialGradient>
+        <radialGradient id="g-onion" cx="38%" cy="35%" r="78%">
+          <stop offset="0" stopColor="#fbe0ad" />
+          <stop offset="0.6" stopColor="#e3a65a" />
+          <stop offset="1" stopColor="#b9772f" />
+        </radialGradient>
+        <linearGradient id="g-beanpod" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#bfe68a" />
+          <stop offset="1" stopColor="#5fa443" />
+        </linearGradient>
+        <linearGradient id="g-pea" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#b4e27e" />
+          <stop offset="1" stopColor="#4f9a3d" />
+        </linearGradient>
+        <radialGradient id="g-strawberry" cx="38%" cy="32%" r="78%">
+          <stop offset="0" stopColor="#ff9a9a" />
+          <stop offset="0.55" stopColor="#ec3f4f" />
+          <stop offset="1" stopColor="#c22a3c" />
+        </radialGradient>
         <linearGradient id="g-soil" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor="#8c6040" />
           <stop offset="1" stopColor="#5d3c26" />

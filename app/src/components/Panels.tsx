@@ -65,7 +65,11 @@ export function HarvestCrates({ harvests, compact = false, years = 1 }: { harves
             <div className="crate-box">
               {items.length ? (
                 items.map((item, index) => (
-                  <span key={`${item.crop}-${index}`} className="crate-item" title={`${whenLabel(item.month, item.year, years)} ${item.crop} ${item.points}点`}>
+                  <span
+                    key={`${item.crop}-${index}`}
+                    className="crate-item"
+                    title={`${whenLabel(item.month, item.year, years)} ${item.crop}${item.pick > 1 ? `（${item.pick}回目）` : ""} ${item.points}点`}
+                  >
                     <CropIcon crop={item.crop} mood="joy" />
                     <small>
                       {years > 1 && item.year ? `${item.year}年` : ""}
@@ -88,7 +92,7 @@ export function HarvestSheet({ harvests, years, onClose }: { harvests: HarvestRe
   const total = harvests.reduce((sum, item) => sum + item.points, 0);
   return (
     <Sheet title={`収穫箱　${total}点`} onClose={onClose}>
-      <p className="sheet-lead">秀は5点、優は3点、良は1点。大物のスイカ・ナス・ピーマンにはボーナスがあるよ。</p>
+      <p className="sheet-lead">点数は野菜ごとにちがうよ（収穫カードの表を見てね）。くり返し収穫の野菜は、とれるたびに点が入る。</p>
       <HarvestCrates harvests={harvests} years={years} />
     </Sheet>
   );

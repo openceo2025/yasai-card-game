@@ -36,7 +36,7 @@ export function TitleScreen({
               <span className="logo-accent">やさい</span>
               <span>カードゲーム</span>
             </span>
-            <span className="logo-sub">12か月のやさしい農園カードゲーム</span>
+            <span className="logo-sub">季節をめぐる やさしい農園カードゲーム</span>
           </h1>
           <svg viewBox="0 0 60 40" className="logo-sprout" aria-hidden="true">
             <path d="M30 38 Q29 26 30 18" stroke="#5c9c46" strokeWidth="4" fill="none" strokeLinecap="round" />

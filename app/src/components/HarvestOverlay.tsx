@@ -72,15 +72,26 @@ export function HarvestOverlay({ data, onDone }: { data: HarvestOverlayData; onD
     setPhase("settling");
   };
 
+  const { breakdown } = data;
   const parts = [
-    { label: "相性", value: data.breakdown.companion },
-    { label: "保護", value: data.breakdown.protection },
-    { label: "害虫", value: data.breakdown.pest },
-    { label: "天候", value: data.breakdown.weather },
+    { label: breakdown.companion.with.length ? `相性（${[...new Set(breakdown.companion.with)].join("・")}）` : "相性", value: breakdown.companion.value },
+    { label: breakdown.material.name ?? "資材", value: breakdown.material.value },
+    { label: breakdown.pests.names.join("・") || "害虫", value: breakdown.pests.value },
+    { label: "連作", value: breakdown.renzaku.value },
+    { label: breakdown.weather.name ?? "天気", value: breakdown.weather.value },
   ].filter((part) => part.value !== 0);
   const success = Boolean(data.quality);
-  const headline = data.quality ? `${data.quality}！` : data.cropLost ? "株を失った…" : "失敗…";
-  const cheer = data.quality === "秀" ? "最高のできばえ！" : data.quality === "優" ? "いい収穫だね！" : data.quality === "良" ? "ぶじに収穫できた！" : data.cropLost ? "難しい作物だった。次はきっと！" : "収穫時期のうちなら、また挑戦できるよ。";
+  const headline = data.quality ? `${data.quality}！` : "失敗…";
+  const cheer = success
+    ? data.repeat
+      ? data.lastChance
+        ? "収穫期間はこれでおしまい。たくさんとれたね！"
+        : `また来月もとれるよ（${data.windowLabel}まで）。`
+      : "収穫完了！畑を片付けたよ。"
+    : data.lastChance
+      ? "今月が最後のチャンスだった…。次はきっと！"
+      : "収穫期間のうちなら、来月また挑戦できるよ。";
+  const note = data.guaranteed && data.total - data.difficulty <= 0 ? "初級なので、ぶじに「良」で収穫できたよ。" : undefined;
 
   return (
     <div className="overlay harvest-overlay" role="dialog" aria-modal="true" aria-label="収穫判定" onClick={() => (phase === "result" ? onDone() : stop())}>
@@ -113,7 +124,7 @@ export function HarvestOverlay({ data, onDone }: { data: HarvestOverlayData; onD
                 <span className={data.breakdown.total >= 0 ? "plus" : "minus"}>{signed(data.breakdown.total)}</span>
                 <span>=</span>
                 <b className="total">{data.total}</b>
-                <span className="vs">難易度 {data.difficulty}</span>
+                <span className="vs">難しさ {data.difficulty}</span>
               </p>
               {parts.length ? (
                 <p className="breakdown">
@@ -122,13 +133,9 @@ export function HarvestOverlay({ data, onDone }: { data: HarvestOverlayData; onD
                       {part.label} {signed(part.value)}
                     </span>
                   ))}
-                  {data.repeatPenalty ? <span className="minus">連作 品質↓</span> : null}
-                </p>
-              ) : data.repeatPenalty ? (
-                <p className="breakdown">
-                  <span className="minus">連作 品質↓</span>
                 </p>
               ) : null}
+              {note ? <p className="breakdown">{note}</p> : null}
             </>
           )}
         </div>
@@ -144,7 +151,11 @@ export function HarvestOverlay({ data, onDone }: { data: HarvestOverlayData; onD
               ) : null}
               <span>{headline}</span>
             </div>
-            {success ? <p className="points-pop">+{data.points}点</p> : null}
+            {success ? (
+              <p className="points-pop">
+                +{data.points}点{data.repeat && data.pick ? <small>（{data.pick}回目）</small> : null}
+              </p>
+            ) : null}
             <div className="harvest-cheer">
               <Mascot mood={success ? "joy" : "worried"} className="cheer-mascot" />
               <p>{cheer}</p>

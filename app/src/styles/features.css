@@ -968,3 +968,439 @@
     transform: translateX(-40px);
   }
 }
+
+/* ---------- v2: plot pair, take and harvest buttons ---------- */
+
+.bed-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+.bed-badges .fx {
+  padding: 0 6px 0 3px;
+}
+
+.bed-target {
+  border: 0;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.bed-ready.last {
+  background: var(--coral);
+  box-shadow: 0 2px 0 var(--coral-d);
+}
+
+.bed-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+}
+
+.pair-slot {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.pair-mini {
+  flex: none;
+  display: grid;
+  width: 28px;
+  height: 28px;
+  padding: 2px;
+  border-radius: 7px;
+  background: #e7f3dc;
+  box-shadow: inset 0 0 0 1.5px rgba(106, 168, 79, 0.5);
+}
+
+.pair-mini.harvest {
+  background: #ffeccf;
+  box-shadow: inset 0 0 0 1.5px rgba(238, 141, 53, 0.6);
+}
+
+.pair-mini svg {
+  width: 100%;
+  height: 100%;
+}
+
+.pair-plus {
+  flex: none;
+  font-size: 11px;
+  font-weight: 900;
+  color: var(--ink-3);
+}
+
+.pair-empty {
+  min-width: 0;
+  overflow: hidden;
+  padding: 3px 7px;
+  border-radius: 7px;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--ink-2);
+  border: 1.5px dashed rgba(238, 141, 53, 0.55);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.take-button,
+.harvest-button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 900;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.take-button {
+  color: #8a4d1d;
+  background: #fff3df;
+  border: 1.5px dashed var(--t-harvest);
+}
+
+.harvest-button {
+  color: #fff;
+  background: var(--t-harvest);
+  box-shadow: 0 3px 0 #b8611b;
+  animation: wiggle 2.2s ease-in-out infinite;
+}
+
+.harvest-button b {
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  color: #a4581c;
+  background: #fff;
+}
+
+.take-button:focus-visible,
+.harvest-button:focus-visible,
+.bed-target:focus-visible {
+  outline: 3px solid var(--coral);
+  outline-offset: 2px;
+}
+
+/* ---------- v2: status strip, hand count ---------- */
+
+.status-pill.weather small {
+  font-size: 10.5px;
+  font-weight: 700;
+  opacity: 0.85;
+}
+
+.status-pill.tray-pill {
+  color: #8a4d1d;
+  background: #fff0da;
+  border: 0;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.status-pill.tray-pill.active {
+  background: #ffe2b8;
+  box-shadow: inset 0 0 0 2px var(--t-harvest);
+}
+
+.tray-head strong.over {
+  color: var(--coral-d);
+}
+
+/* ---------- v2: harvest card points table ---------- */
+
+.points-table {
+  width: 100%;
+  margin: 8px 0 4px;
+  border-collapse: separate;
+  border-spacing: 0 3px;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.points-table th {
+  font-size: 11px;
+  font-weight: 900;
+  color: var(--ink-2);
+}
+
+.points-table td {
+  padding: 4px 6px;
+  background: #fff6e6;
+}
+
+.points-table td:first-child {
+  border-radius: 8px 0 0 8px;
+}
+
+.points-table td:last-child {
+  border-radius: 0 8px 8px 0;
+}
+
+.points-table b {
+  font-size: 16px;
+  color: var(--coral-d);
+}
+
+.points-table .q-0 td:nth-child(2) {
+  color: var(--q-good);
+}
+
+.points-table .q-1 td:nth-child(2) {
+  color: var(--q-great);
+}
+
+.points-table .q-2 td:nth-child(2) {
+  color: var(--q-best);
+}
+
+.points-pop small {
+  margin-left: 4px;
+  font-family: var(--font-body);
+  font-size: 13px;
+}
+
+/* ---------- v2: month events ---------- */
+
+.month-event.tone-guard {
+  color: #2a5f86;
+  background: #eef6fc;
+  box-shadow: inset 0 0 0 2px #b8d6ee;
+}
+
+.month-event.tone-guard b {
+  color: #2f6a95;
+}
+
+.month-event.tone-weather {
+  color: #2f5674;
+  background: #eef4fa;
+  box-shadow: inset 0 0 0 2px #bcd2e6;
+}
+
+.month-event.tone-weather b {
+  color: #3d6e95;
+}
+
+.month-event.tone-calm {
+  color: #5a4a2a;
+  background: #fbf6ea;
+  box-shadow: inset 0 0 0 2px #e6dcc2;
+}
+
+.month-event.tone-calm b {
+  color: #7a6a4a;
+}
+
+/* ---------- v2: card book pairs ---------- */
+
+.book-pair .hc-art {
+  position: relative;
+}
+
+.book-pair .hc-art svg:first-child {
+  width: 50px;
+  height: 50px;
+  transform: translateX(-12px);
+}
+
+.book-pair .hc-art .pair-art {
+  position: absolute;
+  right: 4px;
+  bottom: -2px;
+  width: 44px;
+  height: 44px;
+  padding: 2px;
+  border-radius: 10px;
+  background: #ffeccf;
+  box-shadow: inset 0 0 0 1.5px rgba(238, 141, 53, 0.6);
+}
+
+/* ---------- v2: harvest card tray and hand limit sheets ---------- */
+
+.tray-waiting,
+.tray-grid,
+.discard-list {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.tray-waiting {
+  display: grid;
+  gap: 6px;
+}
+
+.tray-waiting li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 14px;
+  background: #fff6e6;
+  box-shadow: inset 0 0 0 1.5px rgba(238, 141, 53, 0.4);
+}
+
+.tray-crop {
+  flex: none;
+  display: grid;
+  width: 36px;
+  height: 36px;
+}
+
+.tray-crop svg {
+  width: 100%;
+  height: 100%;
+}
+
+.tray-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.tray-text strong {
+  font-size: 14px;
+}
+
+.tray-text small,
+.tray-grid small {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+
+.tray-empty {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.tray-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 6px;
+}
+
+.tray-grid li {
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  padding: 6px 4px;
+  border-radius: 12px;
+  text-align: center;
+  background: var(--paper-2);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+}
+
+.tray-grid li strong {
+  font-size: 12.5px;
+}
+
+.tray-grid li.is-out {
+  opacity: 0.55;
+}
+
+.discard-list {
+  display: grid;
+  gap: 6px;
+}
+
+.discard-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 10px 6px 6px;
+  border: 0;
+  border-radius: 14px;
+  font-family: inherit;
+  text-align: left;
+  color: var(--ink);
+  background: var(--paper-2);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  cursor: pointer;
+}
+
+.discard-item.is-picked {
+  background: #fff0f0;
+  box-shadow: inset 0 0 0 2.5px var(--coral);
+}
+
+.discard-item:focus-visible {
+  outline: 3px solid var(--coral);
+  outline-offset: 2px;
+}
+
+.discard-art {
+  flex: none;
+  display: grid;
+  width: 40px;
+  height: 40px;
+}
+
+.discard-art svg {
+  width: 100%;
+  height: 100%;
+}
+
+.discard-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.discard-text strong {
+  font-size: 14px;
+}
+
+.discard-text small {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+
+.discard-mark {
+  flex: none;
+  min-width: 44px;
+  font-size: 12px;
+  font-weight: 900;
+  color: var(--coral-d);
+  text-align: right;
+}
+
+.board-note {
+  margin: 0 0 8px;
+}
+
+/* ---------- v2: long reasons stay inside the card / plot ---------- */
+
+.hc-status {
+  display: -webkit-box;
+  max-height: 2.4em;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.bed-sub {
+  display: -webkit-box;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  line-height: 1.35;
+}

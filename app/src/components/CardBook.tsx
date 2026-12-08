@@ -1,4 +1,4 @@
-import { cardDefs, cardDefsForLevel, LEVELS, type CardDef, type Level } from "@engine/cards";
+import { cardDefs, cardDefsForLevel, harvestDefsForLevel, isPlantCard, LEVELS, type CardDef, type Level } from "@engine/cards";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../art/Icon";
 import { CardArt } from "../art/scenery";
@@ -7,24 +7,23 @@ import { typeLabel } from "../lib/view";
 import { CardFace } from "./Cards";
 import { Sheet } from "./Sheet";
 
-type Tab = "plant" | "harvest" | "event" | "material";
+type Tab = "crop" | "material" | "event";
 
 const tabs: { key: Tab; label: string; match: (card: CardDef) => boolean }[] = [
-  { key: "plant", label: "種・苗", match: (card) => card.type === "seed" || card.type === "seedling" },
-  { key: "harvest", label: "収穫", match: (card) => card.type === "harvest" },
-  { key: "event", label: "できごと", match: (card) => card.type === "pest" || card.type === "weather" },
+  { key: "crop", label: "野菜（ペア）", match: (card) => isPlantCard(card) || card.type === "harvest" },
   { key: "material", label: "資材", match: (card) => card.type === "material" },
+  { key: "event", label: "できごと", match: (card) => card.type === "pest" || card.type === "weather" },
 ];
 
 const levelOrder: Level[] = ["easy", "normal", "hard"];
-/** Every card in book order: seeds and seedlings, harvests, events, materials. */
+/** Every card in book order: each vegetable's pair (seed or seedling, then its harvest card), materials, events. */
 const bookOrder: CardDef[] = tabs.flatMap((tab) => cardDefs.filter(tab.match));
 const tabOf = (card: CardDef): Tab => tabs.find((tab) => tab.match(card))!.key;
 const qualityClass = { 秀: "best", 優: "great", 良: "good" } as const;
 
 /** Every card in the game, grouped by kind, with the levels it appears in and what you have harvested. */
 export function CardBookSheet({ profile, onClose, month }: { profile: Profile; onClose: () => void; month?: number }) {
-  const [tab, setTab] = useState<Tab>("plant");
+  const [tab, setTab] = useState<Tab>("crop");
   const [detailIndex, setDetailIndex] = useState<number>();
   const detail = detailIndex === undefined ? undefined : bookOrder[detailIndex];
   const swipe = useRef<{ x: number; y: number } | undefined>(undefined);
@@ -49,7 +48,9 @@ export function CardBookSheet({ profile, onClose, month }: { profile: Profile; o
   });
   const levelsOf = useMemo(() => {
     const map = new Map<string, Level[]>();
-    for (const level of levelOrder) for (const card of cardDefsForLevel(level)) map.set(card.id, [...(map.get(card.id) ?? []), level]);
+    for (const level of levelOrder) {
+      for (const card of [...cardDefsForLevel(level), ...harvestDefsForLevel(level)]) map.set(card.id, [...(map.get(card.id) ?? []), level]);
+    }
     return map;
   }, []);
   const harvestedKinds = new Set(Object.keys(profile.collection));
@@ -98,7 +99,7 @@ export function CardBookSheet({ profile, onClose, month }: { profile: Profile; o
               {LEVELS[level].name}
             </span>
           ))}
-          ・山札に{detail.copies}枚
+          ・{detail.type === "harvest" ? "収穫カード置き場" : "山札"}に{detail.copies}枚
         </p>
         <CardFace card={detail} current={month} />
         </div>
@@ -107,11 +108,11 @@ export function CardBookSheet({ profile, onClose, month }: { profile: Profile; o
   }
 
   const current = tabs.find((item) => item.key === tab)!;
-  const list = cardDefs.filter(current.match);
+  const list = cardDefs.filter(current.match).filter((card) => card.type !== "harvest");
   return (
     <Sheet title="カード図鑑" onClose={onClose} className="guide-sheet">
       <p className="sheet-lead">
-        全{cardDefs.length}種類のカード。収穫した野菜：<b>{[...harvestedKinds].filter((kind) => cropKinds.has(kind)).length}</b> / {cropKinds.size}種類。タップで育て方や効果が読めるよ。
+        野菜は「種・苗カード」と「収穫カード」のペア。収穫した野菜：<b>{[...harvestedKinds].filter((kind) => cropKinds.has(kind)).length}</b> / {cropKinds.size}種類。タップで育て方や効果が読めるよ。
       </p>
       <div className="tabs four" role="tablist">
         {tabs.map((item) => (
@@ -124,16 +125,25 @@ export function CardBookSheet({ profile, onClose, month }: { profile: Profile; o
         {list.map((card) => {
           const entry = card.crop ? profile.collection[card.crop] : undefined;
           const levels = levelsOf.get(card.id) ?? [];
+          const pair = isPlantCard(card);
+          const name = pair ? card.crop ?? card.name : card.name;
           return (
-            <button key={card.id} type="button" className={`book-card type-${card.type}`} onClick={() => setDetailIndex(bookOrder.indexOf(card))}>
+            <button
+              key={card.id}
+              type="button"
+              className={`book-card type-${card.type}${pair ? " book-pair" : ""}`}
+              onClick={() => setDetailIndex(bookOrder.indexOf(card))}
+              aria-label={pair ? `${name}（${card.name}と${name}の収穫のペア）` : card.name}
+            >
               <span className="hc-top">
-                <span className="hc-type">{typeLabel[card.type]}</span>
+                <span className="hc-type">{pair ? `${typeLabel[card.type]}＋収穫` : typeLabel[card.type]}</span>
                 {entry ? <span className={`book-best q-${qualityClass[entry.best]}`}>{entry.best}</span> : null}
               </span>
               <span className="hc-art">
                 <CardArt card={card} />
+                {pair ? <CardArt card={{ ...card, type: "harvest" }} className="pair-art" mood="joy" /> : null}
               </span>
-              <span className={`hc-name${card.name.length >= 8 ? " is-long" : ""}`}>{card.name}</span>
+              <span className={`hc-name${name.length >= 8 ? " is-long" : ""}`}>{name}</span>
               <span className="book-card-levels">
                 {levelOrder.map((level) => (
                   <i key={level} className={levels.includes(level) ? `on lv-${level}` : ""} title={LEVELS[level].name}>
@@ -145,7 +155,7 @@ export function CardBookSheet({ profile, onClose, month }: { profile: Profile; o
           );
         })}
       </div>
-      <p className="fine-print">カード下の「初・中・上」は、その難易度の山札に入っているかを表します。</p>
+      <p className="fine-print">カード下の「初・中・上」は、その難易度で使うカードかを表します。</p>
     </Sheet>
   );
 }

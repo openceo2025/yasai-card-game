@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useReducer, useState, type DragEvent } from "react";
-import { formatMonthRanges, type Card, type CardDef, type CardType } from "./game/cards";
+import { formatMonthRanges, type Card, type CardDef, type CardType } from "./prototype/game/cards";
 import {
   advanceMonth,
   applyGameMove,
@@ -14,8 +14,8 @@ import {
   type GameMove,
   type GameState as EngineGameState,
   type GameTransition,
-} from "./game/engine";
-import { loadSavedGame, saveGame } from "./game/storage";
+} from "./prototype/game/engine";
+import { loadSavedGame, saveGame } from "./prototype/game/storage";
 
 type DropTarget = "crop" | "material" | "discard";
 type GameState = EngineGameState & {

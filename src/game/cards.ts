@@ -1,269 +1,286 @@
-export type CardType = "seed" | "seedling" | "harvest" | "pest" | "weather" | "material";
+// Card data for rules v2.0 (docs/rules-v2.0.md). Numbers here are the source of truth for the engine and the app.
+
+export type Level = "easy" | "normal" | "hard";
+export type CardType = "seed" | "seedling" | "harvest" | "material" | "pest" | "weather";
 export type Family =
   | "ナス科"
+  | "ウリ科"
+  | "シソ科"
   | "イネ科"
   | "マメ科"
   | "アブラナ科"
-  | "ウリ科"
+  | "キク科"
   | "セリ科"
   | "ヒユ科"
-  | "キク科"
-  | "ハーブ"
-  | "資材"
-  | "天候"
-  | "病害虫";
-export type Quality = "秀" | "優" | "良";
+  | "ヒガンバナ科"
+  | "バラ科";
+export type Quality = "良" | "優" | "秀";
+export type MaterialKind = "cover" | "compost" | "ladybug";
+export type EventKind = "aphid" | "cutworm" | "weather";
 
+export const QUALITIES: readonly Quality[] = ["良", "優", "秀"];
+
+export type CropDef = {
+  id: string;
+  name: string;
+  kind: "seed" | "seedling";
+  family: Family;
+  plantMonths: number[];
+  /** 育つまで: harvest is possible from (planting month + growMonths) on. */
+  growMonths: number;
+  harvestMonths: number[];
+  difficulty: number;
+  /** くり返し収穫: stays in the plot after a success and can be picked again each month of its window. */
+  repeat: boolean;
+  /** Points printed on the harvest card for 良 / 優 / 秀. */
+  harvestPoints: readonly [number, number, number];
+  copies: number;
+  levels: readonly Level[];
+  overwinter?: boolean;
+};
+
+export type MaterialDef = {
+  id: string;
+  name: string;
+  kind: MaterialKind;
+  /** 虫よけ: when a pest arrives, this card is discarded instead. */
+  guard: boolean;
+  /** Only these vegetables can carry it. */
+  only?: readonly string[];
+  copies: number;
+  levels: readonly Level[];
+  effect: string;
+};
+
+export type EventDef = {
+  id: string;
+  name: string;
+  type: "pest" | "weather";
+  event: EventKind;
+  penalty: number;
+  /** Weather: months it lasts, counting the month it is drawn. */
+  months: number;
+  copies: number;
+  effect: string;
+};
+
+/** Flat card shape used by the engine and the screens. */
 export type CardDef = {
   id: string;
   name: string;
   type: CardType;
-  family: Family;
+  copies: number;
+  levels: readonly Level[];
   crop?: string;
+  family?: Family;
   plantMonths?: number[];
+  growMonths?: number;
   harvestMonths?: number[];
   difficulty?: number;
-  points?: number;
-  effect?: string;
+  repeat?: boolean;
+  harvestPoints?: readonly [number, number, number];
   companion?: string[];
-  durationMonths?: number;
-  harvestPenalty?: number;
-  pestPenalty?: number;
-  copies: number;
+  overwinter?: boolean;
+  material?: MaterialKind;
+  guard?: boolean;
+  only?: readonly string[];
+  event?: EventKind;
+  penalty?: number;
+  months?: number;
+  effect?: string;
 };
 
 export type Card = CardDef & { instanceId: string };
 
-export const companionPairs = [
-  "エダマメ+トウモロコシ",
-  "トマト+バジル",
-  "トマト+ニラ",
-  "キュウリ+トウモロコシ",
-  "コマツナ+ニンジン",
-  "ニンジン+リーフレタス",
-  "カブ+ホウレンソウ",
-  "エダマメ+スイカ",
-  "ナス+バジル",
-  "ニラ+ピーマン",
-];
+const ALL: readonly Level[] = ["easy", "normal", "hard"];
+const FULL: readonly Level[] = ["normal", "hard"];
+const HARD: readonly Level[] = ["hard"];
 
-export const cardDefs: CardDef[] = [
-  {
-    id: "tomato-seedling",
-    name: "トマトの苗",
-    type: "seedling",
-    family: "ナス科",
-    crop: "トマト",
-    plantMonths: [4, 5],
-    harvestMonths: [6, 7, 8],
-    difficulty: 3,
-    companion: ["バジル", "ニラ"],
-    effect: "日当たりと風通しが大事。支柱を立てて育てる。",
-    copies: 3,
-  },
-  { id: "tomato-harvest", name: "トマト収穫", type: "harvest", family: "ナス科", crop: "トマト", harvestMonths: [6, 7, 8], difficulty: 3, copies: 3 },
-  {
-    id: "corn-seed",
-    name: "トウモロコシの種",
-    type: "seed",
-    family: "イネ科",
-    crop: "トウモロコシ",
-    plantMonths: [4, 5, 6],
-    harvestMonths: [7, 8, 9],
-    difficulty: 3,
-    companion: ["エダマメ", "キュウリ"],
-    effect: "日当たりのよい場所で育てる。肥料切れに注意。",
-    copies: 3,
-  },
-  { id: "corn-harvest", name: "トウモロコシ収穫", type: "harvest", family: "イネ科", crop: "トウモロコシ", harvestMonths: [7, 8, 9], difficulty: 3, copies: 3 },
-  {
-    id: "edamame-seed",
-    name: "エダマメの種",
-    type: "seed",
-    family: "マメ科",
-    crop: "エダマメ",
-    plantMonths: [4, 5, 6],
-    harvestMonths: [7, 8, 9],
-    difficulty: 2,
-    companion: ["トウモロコシ", "スイカ"],
-    effect: "マメ科。トウモロコシと相性がよい。",
-    copies: 2,
-  },
-  { id: "edamame-harvest", name: "エダマメ収穫", type: "harvest", family: "マメ科", crop: "エダマメ", harvestMonths: [7, 8, 9], difficulty: 2, copies: 2 },
-  {
-    id: "basil-seedling",
-    name: "バジルの苗",
-    type: "seedling",
-    family: "ハーブ",
-    crop: "バジル",
-    plantMonths: [4, 5, 6],
-    harvestMonths: [6, 7, 8, 9],
-    difficulty: 2,
-    companion: ["トマト", "ナス"],
-    effect: "トマトと上下に隣接すると収穫値+1。",
-    copies: 2,
-  },
-  { id: "basil-harvest", name: "バジル収穫", type: "harvest", family: "ハーブ", crop: "バジル", harvestMonths: [6, 7, 8, 9], difficulty: 2, copies: 2 },
-  {
-    id: "komatsuna-seed",
-    name: "コマツナの種",
-    type: "seed",
-    family: "アブラナ科",
-    crop: "コマツナ",
-    plantMonths: [3, 4, 5, 9, 10],
-    harvestMonths: [4, 5, 6, 10, 11],
-    difficulty: 1,
-    companion: ["ニンジン"],
-    effect: "短い期間で育つ安定作物。虫対策を学びやすい。",
-    copies: 4,
-  },
-  { id: "komatsuna-harvest", name: "コマツナ収穫", type: "harvest", family: "アブラナ科", crop: "コマツナ", harvestMonths: [4, 5, 6, 10, 11], difficulty: 1, copies: 4 },
-  {
-    id: "lettuce-seedling",
-    name: "リーフレタスの苗",
-    type: "seedling",
-    family: "キク科",
-    crop: "リーフレタス",
-    plantMonths: [3, 4, 9, 10],
-    harvestMonths: [4, 5, 10, 11],
-    difficulty: 1,
-    companion: ["ニンジン"],
-    effect: "春秋に育てやすい葉物。軽い収穫で安定感を作る。",
-    copies: 3,
-  },
-  { id: "lettuce-harvest", name: "リーフレタス収穫", type: "harvest", family: "キク科", crop: "リーフレタス", harvestMonths: [4, 5, 10, 11], difficulty: 1, copies: 3 },
-  {
-    id: "turnip-seed",
-    name: "カブの種",
-    type: "seed",
-    family: "アブラナ科",
-    crop: "カブ",
-    plantMonths: [3, 4, 9, 10],
-    harvestMonths: [5, 6, 10, 11, 12],
-    difficulty: 1,
-    companion: ["ホウレンソウ"],
-    effect: "春秋の軽めの根菜。終盤の得点源にもなる。",
-    copies: 3,
-  },
-  { id: "turnip-harvest", name: "カブ収穫", type: "harvest", family: "アブラナ科", crop: "カブ", harvestMonths: [5, 6, 10, 11, 12], difficulty: 1, copies: 3 },
-  {
-    id: "radish-seed",
-    name: "ダイコンの種",
-    type: "seed",
-    family: "アブラナ科",
-    crop: "ダイコン",
-    plantMonths: [3, 4, 9, 10],
-    harvestMonths: [5, 6, 11, 12],
-    difficulty: 2,
-    effect: "根を太らせるため、期間をよく見てから育てる。",
-    copies: 3,
-  },
-  { id: "radish-harvest", name: "ダイコン収穫", type: "harvest", family: "アブラナ科", crop: "ダイコン", harvestMonths: [5, 6, 11, 12], difficulty: 2, copies: 3 },
-  {
-    id: "carrot-seed",
-    name: "ニンジンの種",
-    type: "seed",
-    family: "セリ科",
-    crop: "ニンジン",
-    plantMonths: [3, 4, 7, 8],
-    harvestMonths: [6, 7, 10, 11],
-    difficulty: 2,
-    companion: ["コマツナ", "リーフレタス"],
-    effect: "発芽が少し難しいが、時期が広く畑を支える。",
-    copies: 3,
-  },
-  { id: "carrot-harvest", name: "ニンジン収穫", type: "harvest", family: "セリ科", crop: "ニンジン", harvestMonths: [6, 7, 10, 11], difficulty: 2, copies: 3 },
-  {
-    id: "spinach-seed",
-    name: "ホウレンソウの種",
-    type: "seed",
-    family: "ヒユ科",
-    crop: "ホウレンソウ",
-    plantMonths: [2, 3, 9, 10, 11],
-    harvestMonths: [4, 5, 11, 12],
-    difficulty: 2,
-    companion: ["カブ"],
-    effect: "涼しい時期が得意。春と秋のすき間を埋める。",
-    copies: 3,
-  },
-  { id: "spinach-harvest", name: "ホウレンソウ収穫", type: "harvest", family: "ヒユ科", crop: "ホウレンソウ", harvestMonths: [4, 5, 11, 12], difficulty: 2, copies: 3 },
-  {
-    id: "cucumber-seedling",
-    name: "キュウリの苗",
-    type: "seedling",
-    family: "ウリ科",
-    crop: "キュウリ",
-    plantMonths: [4, 5, 6],
-    harvestMonths: [6, 7, 8, 9],
-    difficulty: 3,
-    companion: ["トウモロコシ"],
-    effect: "成長が早い。支柱やネットでつるを支える。",
-    copies: 3,
-  },
-  { id: "cucumber-harvest", name: "キュウリ収穫", type: "harvest", family: "ウリ科", crop: "キュウリ", harvestMonths: [6, 7, 8, 9], difficulty: 3, copies: 3 },
-  {
-    id: "eggplant-seedling",
-    name: "ナスの苗",
-    type: "seedling",
-    family: "ナス科",
-    crop: "ナス",
-    plantMonths: [4, 5],
-    harvestMonths: [7, 8, 9, 10],
-    difficulty: 4,
-    companion: ["バジル"],
-    effect: "肥料と水をよく使う。成功すると高品質を狙いやすい。",
-    copies: 2,
-  },
-  { id: "eggplant-harvest", name: "ナス収穫", type: "harvest", family: "ナス科", crop: "ナス", harvestMonths: [7, 8, 9, 10], difficulty: 4, points: 1, copies: 2 },
-  {
-    id: "pepper-seedling",
-    name: "ピーマンの苗",
-    type: "seedling",
-    family: "ナス科",
-    crop: "ピーマン",
-    plantMonths: [4, 5],
-    harvestMonths: [7, 8, 9, 10],
-    difficulty: 4,
-    companion: ["ニラ"],
-    effect: "長く収穫できるが、ナス科の連作に注意。",
-    copies: 2,
-  },
-  { id: "pepper-harvest", name: "ピーマン収穫", type: "harvest", family: "ナス科", crop: "ピーマン", harvestMonths: [7, 8, 9, 10], difficulty: 4, points: 1, copies: 2 },
-  {
-    id: "watermelon-seedling",
-    name: "スイカの苗",
-    type: "seedling",
-    family: "ウリ科",
-    crop: "スイカ",
-    plantMonths: [5, 6],
-    harvestMonths: [8, 9],
-    difficulty: 5,
-    companion: ["エダマメ"],
-    effect: "難しい大物作物。準備が整えば大きな得点を狙える。",
-    copies: 2,
-  },
-  { id: "watermelon-harvest", name: "スイカ収穫", type: "harvest", family: "ウリ科", crop: "スイカ", harvestMonths: [8, 9], difficulty: 5, points: 3, copies: 2 },
-  { id: "aphid", name: "アブラムシ", type: "pest", family: "病害虫", effect: "引いた瞬間に発生。育成中の作物1つに収穫値-1。1か月手札に残る。", durationMonths: 1, pestPenalty: 1, copies: 4 },
-  { id: "cutworm", name: "ネキリムシ", type: "pest", family: "病害虫", effect: "引いた瞬間に発生。植えたばかりの作物を狙う。大物作物には収穫値-2。1か月手札に残る。", durationMonths: 1, pestPenalty: 1, copies: 2 },
-  { id: "el-nino", name: "エルニーニョ現象", type: "weather", family: "天候", effect: "引いた瞬間に発生。2か月のあいだ収穫判定-1。", durationMonths: 2, harvestPenalty: 1, copies: 2 },
-  { id: "long-rain", name: "長雨", type: "weather", family: "天候", effect: "引いた瞬間に発生。2か月のあいだ収穫判定-1。トンネルなどの保護が役立つ。", durationMonths: 2, harvestPenalty: 1, copies: 2 },
-  { id: "typhoon", name: "台風接近", type: "weather", family: "天候", effect: "引いた瞬間に発生。今月の収穫判定-2。短いが強烈な一撃。", durationMonths: 1, harvestPenalty: 2, copies: 1 },
-  { id: "ladybug", name: "てんとう虫", type: "material", family: "資材", effect: "選んだ区画の病害虫を取り除き、1か月保護する。", copies: 3 },
-  { id: "compost", name: "牛糞たい肥", type: "material", family: "資材", effect: "連作障害を1回無効化。対象がなければ土づくりで収穫を助ける。", copies: 2 },
-  { id: "tunnel", name: "トンネル", type: "material", family: "資材", effect: "低温・長雨・病害虫の影響を1回軽減。選んだ区画を2か月保護。", copies: 3 },
-  { id: "mulch", name: "敷きわら", type: "material", family: "資材", effect: "乾燥と泥はねを軽減。選んだ区画を2か月保護。", copies: 2 },
-  { id: "support-net", name: "支柱ネット", type: "material", family: "資材", effect: "つる性・果菜類の収穫を助ける。選んだ区画を2か月保護。", copies: 2 },
-  { id: "hand-pollination", name: "人工授粉", type: "material", family: "資材", effect: "大物作物の成功率を上げる。今回の収穫値+1相当。", copies: 2 },
-  { id: "spring-cover", name: "春のべたがけ", type: "material", family: "資材", effect: "春の低温や虫をやわらげる。選んだ区画を2か月保護。", copies: 2 },
-  { id: "autumn-cover", name: "秋の防虫ネット", type: "material", family: "資材", effect: "秋の葉物を守る。選んだ区画を2か月保護。", copies: 2 },
-];
-
-export function expandDeck(defs: CardDef[] = cardDefs): Card[] {
-  return defs.flatMap((def) => Array.from({ length: def.copies }, (_, index) => ({ ...def, instanceId: `${def.id}-${index + 1}` })));
+function crop(
+  id: string,
+  name: string,
+  kind: CropDef["kind"],
+  family: Family,
+  plantMonths: number[],
+  growMonths: number,
+  harvestMonths: number[],
+  difficulty: number,
+  repeat: boolean,
+  harvestPoints: [number, number, number],
+  copies: number,
+  levels: readonly Level[] = FULL,
+  overwinter = false,
+): CropDef {
+  return { id, name, kind, family, plantMonths, growMonths, harvestMonths, difficulty, repeat, harvestPoints, copies, levels, ...(overwinter ? { overwinter } : {}) };
 }
 
+export const CROPS: readonly CropDef[] = [
+  crop("tomato", "トマト", "seedling", "ナス科", [4, 5], 2, [6, 7, 8], 3, true, [4, 6, 8], 3, ALL),
+  crop("cucumber", "キュウリ", "seedling", "ウリ科", [4, 5, 6], 1, [6, 7, 8, 9], 3, true, [2, 4, 6], 3),
+  crop("eggplant", "ナス", "seedling", "ナス科", [4, 5], 2, [7, 8, 9, 10], 4, true, [5, 7, 9], 2),
+  crop("pepper", "ピーマン", "seedling", "ナス科", [4, 5], 2, [7, 8, 9, 10], 4, true, [5, 7, 9], 2),
+  crop("basil", "バジル", "seedling", "シソ科", [4, 5, 6], 1, [6, 7, 8, 9], 2, true, [1, 2, 3], 2),
+  crop("watermelon", "スイカ", "seedling", "ウリ科", [4, 5], 3, [7, 8], 5, false, [15, 18, 21], 2),
+  crop("corn", "トウモロコシ", "seed", "イネ科", [4, 5, 6], 3, [7, 8, 9], 3, false, [6, 8, 10], 3),
+  crop("edamame", "エダマメ", "seed", "マメ科", [4, 5, 6], 3, [7, 8, 9], 2, false, [4, 6, 8], 2, ALL),
+  crop("komatsuna", "コマツナ", "seed", "アブラナ科", [3, 4, 5, 9, 10], 1, [4, 5, 6, 10, 11], 1, false, [1, 3, 5], 4, ALL),
+  crop("lettuce", "リーフレタス", "seedling", "キク科", [3, 4, 9, 10], 1, [4, 5, 10, 11], 1, false, [1, 3, 5], 3, ALL),
+  crop("turnip", "カブ", "seed", "アブラナ科", [3, 4, 9, 10], 1, [5, 6, 10, 11, 12], 1, false, [1, 3, 5], 3, ALL),
+  crop("radish", "ダイコン", "seed", "アブラナ科", [3, 4, 9, 10], 2, [5, 6, 11, 12], 2, false, [2, 4, 6], 3),
+  crop("carrot", "ニンジン", "seed", "セリ科", [3, 4, 7, 8], 3, [6, 7, 10, 11, 12], 2, false, [3, 5, 7], 3),
+  crop("spinach", "ホウレンソウ", "seed", "ヒユ科", [2, 3, 9, 10, 11], 1, [4, 5, 11, 12], 2, false, [2, 4, 6], 3, ALL),
+  crop("onion", "タマネギ", "seedling", "ヒガンバナ科", [10, 11], 6, [5, 6], 2, false, [5, 7, 9], 2, FULL, true),
+  crop("broad-bean", "ソラマメ", "seed", "マメ科", [10, 11], 6, [5, 6], 3, false, [7, 9, 11], 2, FULL, true),
+  crop("pea", "エンドウ", "seed", "マメ科", [10, 11], 5, [4, 5, 6], 2, true, [2, 4, 6], 2, FULL, true),
+  crop("strawberry", "イチゴ", "seedling", "バラ科", [10, 11], 6, [5, 6], 3, true, [5, 7, 9], 2, FULL, true),
+];
+
+/** 相性のよい組み合わせ（上下のとなりの区画で、おたがい+1）。 */
+export const COMPANIONS: readonly (readonly [string, string])[] = [
+  ["エダマメ", "トウモロコシ"],
+  ["トマト", "バジル"],
+  ["キュウリ", "トウモロコシ"],
+  ["コマツナ", "ニンジン"],
+  ["ニンジン", "リーフレタス"],
+  ["カブ", "ホウレンソウ"],
+  ["エダマメ", "スイカ"],
+  ["ナス", "バジル"],
+  ["タマネギ", "ニンジン"],
+  ["タマネギ", "ホウレンソウ"],
+];
+
+export const MATERIALS: readonly MaterialDef[] = [
+  { id: "tunnel", name: "トンネル", kind: "cover", guard: true, copies: 3, levels: ALL, effect: "収穫+1。虫よけ: 害虫が来たら代わりにこのカードを捨てる。" },
+  { id: "insect-net", name: "防虫ネット", kind: "cover", guard: true, copies: 2, levels: FULL, effect: "収穫+1。虫よけ: 害虫が来たら代わりにこのカードを捨てる。" },
+  { id: "row-cover", name: "べたがけ", kind: "cover", guard: true, copies: 2, levels: FULL, effect: "収穫+1。虫よけ: 害虫が来たら代わりにこのカードを捨てる。" },
+  { id: "mulch", name: "敷きわら", kind: "cover", guard: false, copies: 2, levels: ALL, effect: "収穫+1。" },
+  {
+    id: "support-net",
+    name: "支柱ネット",
+    kind: "cover",
+    guard: false,
+    only: ["トマト", "キュウリ", "ナス", "ピーマン", "エンドウ", "ソラマメ"],
+    copies: 2,
+    levels: ALL,
+    effect: "収穫+1。トマト・キュウリ・ナス・ピーマン・エンドウ・ソラマメだけ。",
+  },
+  {
+    id: "hand-pollination",
+    name: "人工授粉",
+    kind: "cover",
+    guard: false,
+    only: ["スイカ", "トウモロコシ", "イチゴ"],
+    copies: 2,
+    levels: FULL,
+    effect: "収穫+1。スイカ・トウモロコシ・イチゴだけ。",
+  },
+  { id: "compost", name: "牛糞たい肥", kind: "compost", guard: false, copies: 3, levels: ALL, effect: "空いている区画に使う（土づくり）。次に植えた野菜は連作にならず、収穫+1。" },
+  { id: "ladybug", name: "てんとう虫", kind: "ladybug", guard: false, copies: 3, levels: HARD, effect: "害虫がついた野菜に使う。その野菜の害虫をすべて取りのぞく。" },
+];
+
+/** できごとカード（上級のみ）。 */
+export const EVENTS: readonly EventDef[] = [
+  { id: "aphid", name: "アブラムシ", type: "pest", event: "aphid", penalty: 1, months: 0, copies: 4, effect: "難しさがいちばん高い野菜につく（同じなら上の区画）。その野菜は収穫−1。" },
+  { id: "cutworm", name: "ネキリムシ", type: "pest", event: "cutworm", penalty: 1, months: 0, copies: 2, effect: "いちばん最近植えた野菜につく（同じ月なら上の区画）。その野菜は収穫−1。" },
+  { id: "el-nino", name: "エルニーニョ現象", type: "weather", event: "weather", penalty: 1, months: 2, copies: 2, effect: "今月と来月、すべての収穫−1。" },
+  { id: "long-rain", name: "長雨", type: "weather", event: "weather", penalty: 1, months: 2, copies: 2, effect: "今月と来月、すべての収穫−1。" },
+  { id: "typhoon", name: "台風接近", type: "weather", event: "weather", penalty: 2, months: 1, copies: 1, effect: "今月だけ、すべての収穫−2。" },
+];
+
 export function isCompanionCrop(a: string, b: string): boolean {
-  return companionPairs.includes([a, b].sort().join("+"));
+  return COMPANIONS.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
+}
+
+export function companionsOf(name: string): string[] {
+  return COMPANIONS.flatMap(([a, b]) => (a === name ? [b] : b === name ? [a] : []));
+}
+
+export function cropDef(name: string | undefined): CropDef | undefined {
+  return CROPS.find((item) => item.name === name);
+}
+
+function plantCardDef(item: CropDef): CardDef {
+  return {
+    id: `${item.id}-${item.kind}`,
+    name: `${item.name}の${item.kind === "seed" ? "種" : "苗"}`,
+    type: item.kind,
+    copies: item.copies,
+    levels: item.levels,
+    crop: item.name,
+    family: item.family,
+    plantMonths: item.plantMonths,
+    growMonths: item.growMonths,
+    harvestMonths: item.harvestMonths,
+    difficulty: item.difficulty,
+    repeat: item.repeat,
+    harvestPoints: item.harvestPoints,
+    companion: companionsOf(item.name),
+    ...(item.overwinter ? { overwinter: true } : {}),
+  };
+}
+
+function harvestCardDef(item: CropDef): CardDef {
+  return {
+    id: `${item.id}-harvest`,
+    name: `${item.name}の収穫`,
+    type: "harvest",
+    copies: item.copies,
+    levels: item.levels,
+    crop: item.name,
+    family: item.family,
+    growMonths: item.growMonths,
+    harvestMonths: item.harvestMonths,
+    difficulty: item.difficulty,
+    repeat: item.repeat,
+    harvestPoints: item.harvestPoints,
+    ...(item.overwinter ? { overwinter: true } : {}),
+  };
+}
+
+export const cardDefs: CardDef[] = [
+  ...CROPS.flatMap((item) => [plantCardDef(item), harvestCardDef(item)]),
+  ...MATERIALS.map(
+    (item): CardDef => ({
+      id: item.id,
+      name: item.name,
+      type: "material",
+      copies: item.copies,
+      levels: item.levels,
+      material: item.kind,
+      guard: item.guard,
+      ...(item.only ? { only: item.only } : {}),
+      effect: item.effect,
+    }),
+  ),
+  ...EVENTS.map(
+    (item): CardDef => ({
+      id: item.id,
+      name: item.name,
+      type: item.type,
+      copies: item.copies,
+      levels: HARD,
+      event: item.event,
+      penalty: item.penalty,
+      months: item.months,
+      effect: item.effect,
+    }),
+  ),
+];
+
+export function cardDefById(id: string): CardDef | undefined {
+  return cardDefs.find((card) => card.id === id);
+}
+
+export function isPlantCard(card: Pick<CardDef, "type">): boolean {
+  return card.type === "seed" || card.type === "seedling";
+}
+
+export function isEventCard(card: Pick<CardDef, "type">): boolean {
+  return card.type === "pest" || card.type === "weather";
+}
+
+export function expandDeck(defs: readonly CardDef[] = cardDefs): Card[] {
+  return defs.flatMap((def) => Array.from({ length: def.copies }, (_, index) => ({ ...def, instanceId: `${def.id}-${index + 1}` })));
 }
 
 export function formatMonthRanges(months?: readonly number[]): string {
@@ -277,33 +294,43 @@ export function formatMonthRanges(months?: readonly number[]): string {
   return ranges.map(({ start, end }) => (start === end ? `${start}月` : `${start}〜${end}月`)).join("・");
 }
 
-export type Level = "easy" | "normal" | "hard";
+export type Rank = { min: number; name: string };
 
 export type LevelDef = {
   id: Level;
   name: string;
-  /** Crops that appear in the deck; undefined means every crop. */
-  crops?: readonly string[];
-  /** Whether pest and weather cards are shuffled in. */
-  events: boolean;
-  /** Harvest can never fail: a missed roll still yields the lowest quality. */
-  guaranteedHarvest: boolean;
   /** How many years (12 months each) one game lasts. */
   years: number;
+  /** Whether pest and weather cards are shuffled in. */
+  events: boolean;
+  /** Harvest can never fail: a missed roll still yields 良. */
+  guaranteedHarvest: boolean;
+  /** Harvest cards that can be taken from the tray per month. */
+  fetchPerMonth: number;
+  /** Title thresholds, lowest first. */
+  ranks: readonly Rank[];
 };
+
+const rankNames = ["見習い農家", "一人前農家", "名人農家", "伝説の農家"] as const;
+const ranks = (a: number, b: number, c: number): Rank[] => [0, a, b, c].map((min, index) => ({ min, name: rankNames[index] }));
 
 export const LEVELS: Record<Level, LevelDef> = {
-  easy: { id: "easy", name: "初級", crops: ["ホウレンソウ", "コマツナ", "リーフレタス", "カブ", "エダマメ"], events: false, guaranteedHarvest: true, years: 1 },
-  normal: { id: "normal", name: "中級", events: false, guaranteedHarvest: false, years: 2 },
-  hard: { id: "hard", name: "上級", events: true, guaranteedHarvest: false, years: 3 },
+  easy: { id: "easy", name: "初級", years: 1, events: false, guaranteedHarvest: true, fetchPerMonth: 2, ranks: ranks(40, 55, 75) },
+  normal: { id: "normal", name: "中級", years: 2, events: false, guaranteedHarvest: false, fetchPerMonth: 1, ranks: ranks(75, 105, 135) },
+  hard: { id: "hard", name: "上級", years: 3, events: true, guaranteedHarvest: false, fetchPerMonth: 1, ranks: ranks(100, 130, 165) },
 };
 
-/** Card definitions dealt at a level: fewer crops on 初級, harmful events only on 上級. */
-export function cardDefsForLevel(level: Level, defs: CardDef[] = cardDefs): CardDef[] {
-  const rule = LEVELS[level];
-  return defs.filter((card) => {
-    if (card.type === "pest" || card.type === "weather") return rule.events;
-    if (card.type === "material") return true;
-    return !rule.crops || (card.crop !== undefined && rule.crops.includes(card.crop));
-  });
+/** Cards shuffled into the draw pile at a level: seeds/seedlings and materials, plus events on 上級. Harvest cards are not in the pile. */
+export function cardDefsForLevel(level: Level, defs: readonly CardDef[] = cardDefs): CardDef[] {
+  return defs.filter((card) => card.type !== "harvest" && card.levels.includes(level) && (!isEventCard(card) || LEVELS[level].events));
+}
+
+/** Harvest cards laid out face up in the 収穫カード置き場 at a level. */
+export function harvestDefsForLevel(level: Level, defs: readonly CardDef[] = cardDefs): CardDef[] {
+  return defs.filter((card) => card.type === "harvest" && card.levels.includes(level));
+}
+
+/** Vegetables that appear at a level. */
+export function cropsForLevel(level: Level): CropDef[] {
+  return CROPS.filter((item) => item.levels.includes(level));
 }

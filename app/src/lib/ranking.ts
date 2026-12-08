@@ -3,9 +3,9 @@ import { addToHistory, type LevelRecord, type ScoreEntry } from "./persistence";
 
 /**
  * Leaderboards backed by the claude.ai Artifact runtime (`db` + `user`).
- * - Everyone's best: one shared document per player at `scores/<userId>` holding the best score and the
+ * - Everyone's best: one shared document per player at `scores2/<userId>` holding the best score and the
  *   arcade-style name the player typed for it, per level. Account names are never shown or stored.
- * - My records: a private document at `data/users/<userId>/records` (top 10 per level, follows the player across devices).
+ * - My records: a private document at `data/users/<userId>/records2` (top 10 per level, follows the player across devices).
  * Outside an Artifact viewer there is no `claude.use()` (or it resolves null) and the app shows local records only.
  */
 
@@ -58,8 +58,8 @@ export function connectRanking(): Promise<RankingService | null> {
 }
 
 function createService(db: Db, myId: string): RankingService {
-  const myScoreDoc = db.doc(`scores/${myId}`);
-  const myRecordsDoc = db.doc(`data/users/${myId}/records`);
+  const myScoreDoc = db.doc(`scores2/${myId}`);
+  const myRecordsDoc = db.doc(`data/users/${myId}/records2`);
   // One write at a time per document.
   let queue: Promise<unknown> = Promise.resolve();
   const serial = (task: () => Promise<void>): Promise<void> => {
@@ -72,7 +72,7 @@ function createService(db: Db, myId: string): RankingService {
     subscribe(level, onRows, onError) {
       let alive = true;
       const unsubscribe = db
-        .collection("scores")
+        .collection("scores2")
         .orderBy(level, "desc")
         .limit(50)
         .onSnapshot(

@@ -15,7 +15,11 @@ export type CropKey =
   | "キュウリ"
   | "ナス"
   | "ピーマン"
-  | "スイカ";
+  | "スイカ"
+  | "タマネギ"
+  | "ソラマメ"
+  | "エンドウ"
+  | "イチゴ";
 
 type Draw = (mood: Mood) => ReactNode;
 
@@ -252,6 +256,82 @@ const watermelon: Draw = (mood) => (
   </>
 );
 
+const onion: Draw = (mood) => (
+  <>
+    <Shadow rx={22} />
+    <path d="M50 30 C47 20 43 12 38 6 M50 30 C52 20 56 12 62 6" stroke="#6aa84f" strokeWidth="3.5" fill="none" strokeLinecap="round" />
+    <path d="M50 92 L45 98 M50 92 L50 99 M50 92 L55 98" stroke="#d8c7a0" strokeWidth="1.6" fill="none" strokeLinecap="round" />
+    <path d="M50 26 C56 36 78 46 78 66 C78 82 64 92 50 92 C36 92 22 82 22 66 C22 46 44 36 50 26 Z" fill="url(#g-onion)" stroke="#a8692a" strokeOpacity="0.4" />
+    <path d="M50 30 C43 44 35 54 35 70 M50 30 C57 44 65 54 65 70" stroke="#b97832" strokeOpacity="0.35" strokeWidth="1.4" fill="none" />
+    <Shine cx={35} cy={56} rx={4} ry={9} rotate={20} />
+    <Face x={50} y={70} s={1.05} mood={mood} />
+  </>
+);
+
+const broadBean: Draw = (mood) => (
+  <>
+    <Shadow rx={26} />
+    <g transform="rotate(-28 50 60)">
+      <path
+        d="M14 60 C14 46 26 42 38 44 C46 38 58 38 66 44 C78 42 88 48 88 60 C88 72 78 76 66 74 C58 80 46 80 38 74 C26 76 14 72 14 60 Z"
+        fill="url(#g-beanpod)"
+        stroke="#4f8a3a"
+        strokeOpacity="0.45"
+      />
+      <path d="M20 57 Q50 49 84 57" stroke="#ffffff" strokeOpacity="0.4" strokeWidth="2" fill="none" />
+      <path d="M88 60 C93 60 96 56 95 51" stroke="#4f8a3a" strokeWidth="3" fill="none" strokeLinecap="round" />
+    </g>
+    <Face x={50} y={61} s={1} mood={mood} />
+  </>
+);
+
+const pea: Draw = (mood) => (
+  <>
+    <Shadow rx={26} />
+    <path d="M14 72 C22 50 54 36 86 32 C88 44 76 60 54 70 C40 77 24 80 14 72 Z" fill="url(#g-pea)" stroke="#3f7f34" strokeOpacity="0.45" />
+    {[
+      [28, 66],
+      [42, 59],
+      [57, 51],
+      [71, 43],
+    ].map(([cx, cy]) => (
+      <ellipse key={cx} cx={cx} cy={cy} rx="6" ry="4.5" fill="#e2f6b8" opacity="0.5" />
+    ))}
+    <path d="M86 32 C92 28 94 22 90 18 C87 15 83 18 85 21" stroke="#5c9c46" strokeWidth="2.2" fill="none" strokeLinecap="round" />
+    <path d="M14 72 C10 74 9 78 11 82" stroke="#5c9c46" strokeWidth="2.6" fill="none" strokeLinecap="round" />
+    <Face x={48} y={62} s={0.9} mood={mood} />
+  </>
+);
+
+const strawberry: Draw = (mood) => (
+  <>
+    <Shadow rx={22} />
+    <path d="M50 94 C34 86 20 68 22 50 C24 38 36 32 50 36 C64 32 76 38 78 50 C80 68 66 86 50 94 Z" fill="url(#g-strawberry)" stroke="#b3283a" strokeOpacity="0.3" />
+    {[
+      [34, 47],
+      [46, 44],
+      [58, 45],
+      [68, 50],
+      [28, 59],
+      [72, 59],
+      [32, 71],
+      [68, 71],
+      [40, 81],
+      [60, 81],
+      [50, 87],
+    ].map(([cx, cy]) => (
+      <ellipse key={`${cx}-${cy}`} cx={cx} cy={cy} rx="1.3" ry="2" fill="#ffe28a" />
+    ))}
+    <Leaf x={50} y={38} angle={-120} length={15} width={6} />
+    <Leaf x={50} y={38} angle={-72} length={15} width={6} />
+    <Leaf x={50} y={38} angle={72} length={15} width={6} />
+    <Leaf x={50} y={38} angle={120} length={15} width={6} />
+    <path d="M50 37 Q50 27 55 21" stroke="#4d8a38" strokeWidth="3" fill="none" strokeLinecap="round" />
+    <Shine cx={35} cy={54} rx={4} ry={8} rotate={20} />
+    <Face x={50} y={64} s={1.05} mood={mood} />
+  </>
+);
+
 const drawings: Record<CropKey, Draw> = {
   トマト: tomato,
   トウモロコシ: corn,
@@ -267,6 +347,10 @@ const drawings: Record<CropKey, Draw> = {
   ナス: eggplant,
   ピーマン: pepper,
   スイカ: watermelon,
+  タマネギ: onion,
+  ソラマメ: broadBean,
+  エンドウ: pea,
+  イチゴ: strawberry,
 };
 
 export function isCropKey(value: string | undefined): value is CropKey {
@@ -288,7 +372,7 @@ export function CropIcon({ crop, mood = "happy", className }: { crop: string; mo
 }
 
 /** Crops grown on a tall stalk get a stake while young. */
-const stalkCrops = new Set<string>(["トマト", "トウモロコシ", "キュウリ", "ナス", "ピーマン", "スイカ", "エダマメ"]);
+const stalkCrops = new Set<string>(["トマト", "トウモロコシ", "キュウリ", "ナス", "ピーマン", "スイカ", "エダマメ", "エンドウ", "ソラマメ"]);
 
 export type GrowthStage = "sprout" | "young" | "ready";
 

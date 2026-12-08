@@ -10,6 +10,8 @@ import { MonthOverlay } from "./components/MonthOverlay";
 import { HarvestSheet, LogSheet, MenuSheet, SettingsSheet } from "./components/Panels";
 import { LevelSheet, RankingSheet } from "./components/Ranking";
 import { ConfirmDialog } from "./components/Sheet";
+import { DiscardSheet } from "./components/DiscardSheet";
+import { TraySheet } from "./components/TraySheet";
 import { WitherOverlay } from "./components/WitherOverlay";
 import { configureFeedback, feedback } from "./lib/feedback";
 import { music } from "./lib/music";
@@ -20,7 +22,7 @@ import { GameScreen } from "./screens/GameScreen";
 import { ResultScreen } from "./screens/ResultScreen";
 import { TitleScreen } from "./screens/TitleScreen";
 
-type Panel = "menu" | "log" | "harvests" | "cardBook" | "settings" | "ranking" | "level" | undefined;
+type Panel = "menu" | "log" | "harvests" | "tray" | "cardBook" | "settings" | "ranking" | "level" | undefined;
 type Confirm = "toTitle" | "restart" | "reset" | undefined;
 
 function randomSeed(): number {
@@ -172,6 +174,7 @@ export default function App() {
               setPanel("menu");
             }}
             onOpenHarvests={() => setPanel("harvests")}
+            onOpenTray={() => setPanel("tray")}
           />
         )}
 
@@ -193,6 +196,17 @@ export default function App() {
               { icon: "restart", label: "最初からやり直す", sub: "同じむずかしさで新しい畑", onClick: () => setConfirm("restart") },
               { icon: "home", label: "タイトルへ", sub: "この畑はおしまいになります", tone: "danger", onClick: () => setConfirm("toTitle") },
             ]}
+          />
+        ) : null}
+        {panel === "tray" && state.game && state.screen === "game" ? (
+          <TraySheet game={state.game} onTake={(plotIndex) => dispatch({ type: "play", move: { kind: "take", plotIndex } })} onClose={() => setPanel(undefined)} />
+        ) : null}
+        {state.discardPrompt && state.game && state.screen === "game" ? (
+          <DiscardSheet
+            game={state.game}
+            need={state.discardPrompt.need}
+            onConfirm={(cardIds) => dispatch({ type: "discardAndEnd", cardIds })}
+            onClose={() => dispatch({ type: "closeDiscard" })}
           />
         ) : null}
         {panel === "log" ? <LogSheet log={state.log} onClose={() => setPanel(undefined)} /> : null}

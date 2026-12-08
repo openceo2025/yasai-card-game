@@ -1,30 +1,24 @@
-import { formatMonthRanges } from "@engine/cards";
-import { getHarvestModifierBreakdown, plotActionUsed, type GameState, type PlotEffect } from "@engine/engine";
+import { getPlotInfo, type GameState, type PlotInfo } from "@engine/engine";
+import type { MouseEvent } from "react";
 import { PlotPlant } from "../art/crops";
+import { CardArt } from "../art/scenery";
 import { ThingIcon } from "../art/things";
-import { plotStage, percent, type PlotTarget } from "../lib/view";
+import { growthArt, percent, type PlotTarget } from "../lib/view";
 
-const stampLabel = { plant: "植", harvest: "収", material: "資" } as const;
+type Badge = { key: string; tone: "good" | "guard" | "bad" | "warn" | "soil"; icon?: string; text: string };
 
-type EffectLine = { key: string; tone: "good" | "guard" | "bad" | "warn" | "soil"; icon?: string; label: string; text: string };
-
-/** Everything currently affecting a plot, written out so the player can read why a roll will go up or down. */
-function effectLines(game: GameState, index: number): EffectLine[] {
-  const plot = game.plots[index];
-  const crop = plot.crop;
-  const lines: EffectLine[] = [];
-  const effects: PlotEffect[] = plot.effects ?? [];
-  for (const [position, effect] of effects.entries()) {
-    const tone = effect.kind === "pest" ? "bad" : effect.kind === "blocked" ? "guard" : effect.kind === "soil" ? "soil" : "guard";
-    const remaining = effect.kind === "protect" && crop && crop.protectedTurns > 0 ? `（残り${crop.protectedTurns}か月）` : "";
-    lines.push({ key: `e${position}`, tone, icon: effect.cardId, label: effect.source, text: `${effect.text}${remaining}` });
-  }
-  if (!crop) return lines;
-  const breakdown = getHarvestModifierBreakdown(game, index);
-  if (breakdown.companion) lines.push({ key: "companion", tone: "good", label: "相性", text: `${breakdown.companionWith}ととなり：収穫値+1` });
-  if (plot.repeatPenaltyPending) lines.push({ key: "repeat", tone: "warn", label: "連作", text: "同じ科が続いた：品質が1段階下がる（たい肥で解消）" });
-  if (game.weather) lines.push({ key: "weather", tone: "bad", label: game.weather.name, text: `収穫判定−${game.weather.harvestPenalty}（残り${game.weather.turns}か月）` });
-  return lines;
+/** Everything that changes this vegetable's roll, written out in words (not colour alone). */
+function badges(game: GameState, info: PlotInfo): Badge[] {
+  const crop = info.crop;
+  if (!crop) return [];
+  const list: Badge[] = [];
+  if (crop.material) list.push({ key: "material", tone: crop.material.guard ? "guard" : "good", icon: crop.material.id, text: `${crop.material.name} +1${crop.material.guard ? "・虫よけ" : ""}` });
+  crop.pests.forEach((pest, index) => list.push({ key: `pest${index}`, tone: "bad", icon: pest.id, text: `${pest.name} −1` }));
+  if (crop.renzaku) list.push({ key: "renzaku", tone: "warn", text: "連作 −1" });
+  if (crop.companionWith.length) list.push({ key: "companion", tone: "good", text: `相性 +1（${[...new Set(crop.companionWith)].join("・")}）` });
+  if (game.weather) list.push({ key: "weather", tone: "bad", icon: game.weather.card.id, text: `${game.weather.card.name} −${game.weather.penalty}` });
+  if (crop.repeat) list.push({ key: "repeat", tone: "soil", text: crop.picks ? `くり返し収穫・${crop.picks}回とれた` : "くり返し収穫" });
+  return list;
 }
 
 export function PlotBed({
@@ -35,6 +29,8 @@ export function PlotBed({
   flashKey,
   hovered,
   onActivate,
+  onTake,
+  onHarvest,
 }: {
   game: GameState;
   index: number;
@@ -43,96 +39,133 @@ export function PlotBed({
   flashKey?: number;
   hovered: boolean;
   onActivate: () => void;
+  onTake: () => void;
+  onHarvest: () => void;
 }) {
-  const plot = game.plots[index];
-  const crop = plot.crop && !plot.crop.harvested ? plot.crop : undefined;
-  const stage = plotStage(crop, game);
-  const used = plotActionUsed(game, index);
-  const harvestMonths = crop?.plant.harvestMonths ?? [];
-  const name = crop ? crop.plant.crop ?? crop.plant.name : "空き区画";
+  const info = getPlotInfo(game, index);
+  const crop = info.crop;
+  const stage = crop ? crop.stage : "empty";
+  const name = crop ? crop.name : "空き区画";
   const sub = crop
-    ? `${crop.plantedMonth}月植え・${crop.plant.family}／収穫 ${formatMonthRanges(harvestMonths)}`
-    : plot.soilPrepared
-      ? "土づくり済み・種や苗を植えられる"
-      : "種・苗を植えられる";
-  const lines = effectLines(game, index);
-  const label = `区画${index + 1}：${name}。${sub}。${lines.map((line) => `${line.label} ${line.text}`).join("。")}${used ? "。今月は行動済み" : "。今月まだ行動できる"}${target ? `。${target.label}` : ""}`;
+    ? `${crop.family}・収穫期間 ${crop.windowLabel}${crop.monthsToWindow > 0 ? `（あと${crop.monthsToWindow}か月）` : stage === "lastChance" ? "（今月が最後）" : ""}`
+    : info.soil
+      ? "土づくり済み：次の野菜は+1・連作なし"
+      : info.previous
+        ? `前作：${info.previous.crop}（${info.previous.family}）`
+        : "種・苗を植えられる";
+  const list = badges(game, info);
+  const odds = info.harvest.odds;
+  const stop = (event: MouseEvent, action: () => void) => {
+    event.stopPropagation();
+    action();
+  };
+  const yearStart = (game.year - 1) * 12;
+  const label = [
+    `区画${index + 1}：${name}`,
+    sub,
+    ...list.map((badge) => badge.text),
+    crop ? (crop.harvestCard ? "収穫カードあり" : "収穫カードなし") : "",
+    info.acted ? "今月は使用済み" : "今月まだ使える",
+  ]
+    .filter(Boolean)
+    .join("。");
 
   return (
-    <div
+    <section
       className={`bed stage-${stage}${target ? " is-target" : ""}${dimmed ? " is-dim" : ""}${hovered ? " is-hover" : ""}`}
       data-plot-index={index}
-      role="button"
-      tabIndex={0}
       aria-label={label}
-      aria-disabled={dimmed}
       onClick={onActivate}
-      onKeyDown={(event) => {
-        if (event.key === "Enter" || event.key === " ") {
-          event.preventDefault();
-          onActivate();
-        }
-      }}
     >
       <div className="bed-soil">
         <span className="bed-sign">区画{index + 1}</span>
         <div className="bed-plant" key={flashKey ?? "static"}>
           {crop ? (
-            <PlotPlant crop={crop.plant.crop ?? ""} stage={stage === "ready" ? "ready" : stage === "sprout" ? "sprout" : "young"} mood={crop.pestPenalty ? "worried" : "happy"} />
+            <PlotPlant crop={crop.name} stage={growthArt(crop.stage)} mood={crop.pests.length ? "worried" : "happy"} />
           ) : (
-            <span className={`bed-empty${plot.soilPrepared ? " prepared" : ""}`} aria-hidden="true" />
+            <span className={`bed-empty${info.soil ? " prepared" : ""}`} aria-hidden="true" />
           )}
         </div>
-        {crop && crop.pestPenalty > 0 ? (
+        {crop?.pests.length ? (
           <span className="bed-bug" aria-hidden="true">
-            <ThingIcon id="aphid" />
+            <ThingIcon id={crop.pests[0].id} />
           </span>
         ) : null}
-        {stage === "ready" ? <span className="bed-ready">収穫どき</span> : null}
+        {stage === "ready" ? <span className="bed-ready">収穫どき</span> : stage === "lastChance" ? <span className="bed-ready last">今月が最後</span> : null}
       </div>
       <div className="bed-info">
         <div className="bed-head">
           <strong>{name}</strong>
           {target ? (
-            <span className="bed-target">
+            <button type="button" className="bed-target" onClick={(event) => stop(event, onActivate)}>
               {hovered ? "ここに置く" : target.label}
-              {target.chance !== undefined ? <b>{percent(target.chance)}</b> : null}
-            </span>
+            </button>
           ) : (
-            <span className={`bed-turn${used ? " used" : ""}`}>{used ? "今月済" : "今月OK"}</span>
+            <span className={`bed-turn${info.acted ? " used" : ""}`}>{info.acted ? "今月済" : "今月OK"}</span>
           )}
         </div>
         <p className="bed-sub">{sub}</p>
-        {lines.length ? (
-          <ul className="bed-effects">
-            {lines.map((line) => (
-              <li key={line.key} className={`fx fx-${line.tone}`}>
-                {line.icon ? (
+        {list.length ? (
+          <ul className="bed-effects bed-badges">
+            {list.map((badge) => (
+              <li key={badge.key} className={`fx fx-${badge.tone}`}>
+                {badge.icon ? (
                   <span className="fx-icon" aria-hidden="true">
-                    <ThingIcon id={line.icon} />
+                    <ThingIcon id={badge.icon} />
                   </span>
                 ) : null}
-                <b>{line.label}</b>
-                <span>{line.text}</span>
+                <span>{badge.text}</span>
               </li>
             ))}
           </ul>
         ) : null}
-        <div className="bed-months" aria-hidden="true">
-          {game.plotActions[index].map((record, monthIndex) => {
-            const month = monthIndex + 1;
-            const window = crop && harvestMonths.includes(month);
-            return (
-              <span
-                key={month}
-                className={`${month === game.month ? "now" : ""}${month < game.month ? " past" : ""}${window ? " window" : ""}${record ? ` stamp-${record.kind}` : ""}`}
-              >
-                {record ? stampLabel[record.kind] : month}
+        {crop ? (
+          <div className="bed-actions">
+            <span className={`pair-slot${crop.harvestCard ? " has-card" : ""}`}>
+              <span className="pair-mini" aria-hidden="true">
+                <CardArt card={crop.plant} />
               </span>
-            );
-          })}
-        </div>
+              <span className="pair-plus" aria-hidden="true">
+                ＋
+              </span>
+              {crop.harvestCard ? (
+                <span className="pair-mini harvest" aria-hidden="true">
+                  <CardArt card={crop.harvestCard} mood="joy" />
+                </span>
+              ) : info.take.ok ? (
+                <button type="button" className="take-button" onClick={(event) => stop(event, onTake)}>
+                  収穫カードをとる
+                </button>
+              ) : (
+                <span className="pair-empty">{info.take.reason}</span>
+              )}
+            </span>
+            {info.harvest.ok ? (
+              <button type="button" className="harvest-button" onClick={(event) => stop(event, onHarvest)}>
+                収穫する{odds ? <b>{percent(odds.success)}</b> : null}
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+        {crop ? (
+          <div className="bed-months" aria-hidden="true">
+            {Array.from({ length: 12 }, (_, monthIndex) => {
+              const month = monthIndex + 1;
+              const turn = yearStart + month;
+              const inWindow = turn >= crop.windowFrom && turn <= crop.windowTo;
+              const planted = turn === crop.plantedTurn;
+              return (
+                <span
+                  key={month}
+                  className={`${month === game.month ? "now" : ""}${month < game.month ? " past" : ""}${inWindow ? " window" : ""}${planted ? " stamp-plant" : ""}`}
+                >
+                  {planted ? "植" : month}
+                </span>
+              );
+            })}
+          </div>
+        ) : null}
       </div>
-    </div>
+    </section>
   );
 }

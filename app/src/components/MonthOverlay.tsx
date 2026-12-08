@@ -19,7 +19,7 @@ export function MonthOverlay({ data, onDone }: { data: MonthOverlayData; onDone:
   useEffect(() => {
     feedback.month();
     const drawTimer = window.setTimeout(() => feedback.draw(), 450);
-    const eventTimer = data.events.length ? window.setTimeout(() => feedback.event(), 1100) : undefined;
+    const eventTimer = data.drawn.some((item) => item.event) ? window.setTimeout(() => feedback.event(), 1100) : undefined;
     return () => {
       window.clearTimeout(drawTimer);
       if (eventTimer) window.clearTimeout(eventTimer);
@@ -37,34 +37,33 @@ export function MonthOverlay({ data, onDone }: { data: MonthOverlayData; onDone:
           <strong>{data.month}月</strong>
         </div>
         <p className="month-word">{seasonWords[season]}</p>
-        <p className="month-draw-title">{data.drawn.length ? `カードを${data.drawn.length}枚引いた` : "山札がなくなった"}</p>
+        <p className="month-draw-title">{data.drawn.length ? `カードを${data.drawn.length}枚引いた` : "山札も捨て札もなくなった"}</p>
         <div className="drawn-row">
-          {data.drawn.map((card, index) => {
-            const event = data.events.find((item) => item.card.instanceId === card.instanceId);
-            return (
-              <div key={card.instanceId} className={`drawn-card${event ? " is-event" : ""}`} style={{ animationDelay: `${0.35 + index * 0.22}s` }}>
-                <div className="drawn-inner" style={{ animationDelay: `${0.35 + index * 0.22}s` }}>
-                  <div className="drawn-back">
-                    <MiniCardBack />
-                  </div>
-                  <div className={`drawn-front type-${card.type}`}>
-                    <span className="hc-type">{typeLabel[card.type]}</span>
-                    <span className="drawn-art">
-                      <CardArt card={card} />
-                    </span>
-                    <span className="drawn-name">{card.name}</span>
-                  </div>
+          {data.drawn.map(({ card, event }, index) => (
+            <div key={card.instanceId} className={`drawn-card${event ? " is-event" : ""}`} style={{ animationDelay: `${0.35 + index * 0.22}s` }}>
+              <div className="drawn-inner" style={{ animationDelay: `${0.35 + index * 0.22}s` }}>
+                <div className="drawn-back">
+                  <MiniCardBack />
+                </div>
+                <div className={`drawn-front type-${card.type}`}>
+                  <span className="hc-type">{typeLabel[card.type]}</span>
+                  <span className="drawn-art">
+                    <CardArt card={card} />
+                  </span>
+                  <span className="drawn-name">{card.name}</span>
                 </div>
               </div>
-            );
-          })}
+            </div>
+          ))}
         </div>
-        {data.events.map((event) => (
-          <p key={event.card.instanceId} className="month-event">
-            <b>{event.card.type === "weather" ? "天気のできごと" : "病害虫が発生"}</b>
-            {event.message}
-          </p>
-        ))}
+        {data.drawn.flatMap(({ card, event }) =>
+          event ? (
+            <p key={card.instanceId} className={`month-event tone-${event.tone}`}>
+              <b>{event.title}</b>
+              {event.text}
+            </p>
+          ) : [],
+        )}
         {data.notes.map((note) => (
           <p key={note} className="month-note">
             {note}

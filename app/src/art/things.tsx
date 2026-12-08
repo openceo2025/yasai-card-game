@@ -190,7 +190,7 @@ const things: Record<string, () => ReactNode> = {
       <Sparkle x={18} y={30} s={0.6} />
     </>
   ),
-  "spring-cover": () => (
+  "row-cover": () => (
     <>
       <rect x="6" y="78" width="88" height="14" rx="7" fill="url(#g-soil)" />
       {[22, 40, 58, 76].map((x) => (
@@ -214,7 +214,7 @@ const things: Record<string, () => ReactNode> = {
       ))}
     </>
   ),
-  "autumn-cover": () => (
+  "insect-net": () => (
     <>
       <rect x="6" y="80" width="88" height="12" rx="6" fill="url(#g-soil)" />
       <path d="M44 80 Q43 64 44 58 M58 80 Q59 66 58 60" stroke="#5c9c46" strokeWidth="3" fill="none" />

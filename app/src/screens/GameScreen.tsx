@@ -1,4 +1,4 @@
-import { getCardAvailability, LAST_MONTH, MONTHLY_DRAW_COUNT, scoreGame, type GameMove, type GameState } from "@engine/engine";
+import { currentTurn, getCardAvailability, HAND_LIMIT, handOverflow, LAST_MONTH, MONTHLY_DRAW_COUNT, scoreGame, type GameMove, type GameState } from "@engine/engine";
 import { LEVELS, type Card } from "@engine/cards";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Icon } from "../art/Icon";
@@ -7,7 +7,7 @@ import { CardFace, HandCard } from "../components/Cards";
 import { PlotBed } from "../components/PlotBed";
 import { ConfirmDialog, Sheet } from "../components/Sheet";
 import { feedback } from "../lib/feedback";
-import { coachMessage, playableCount, rankProgress, sortHand, targetsForCard, typeLabel } from "../lib/view";
+import { coachMessage, playableCount, rankProgress, remainingMoves, sortHand, takesLeft, targetsForCard, typeLabel } from "../lib/view";
 
 type Props = {
   game: GameState;
@@ -19,6 +19,7 @@ type Props = {
   onEndMonth: () => void;
   onOpenMenu: () => void;
   onOpenHarvests: () => void;
+  onOpenTray: () => void;
 };
 
 type Drag = { cardId: string; x: number; y: number; hoverPlot?: number };
@@ -26,7 +27,7 @@ type Drag = { cardId: string; x: number; y: number; hoverPlot?: number };
 /** The dragged card is drawn this far above the finger so it stays visible; drops are judged at its centre. */
 const GHOST_LIFT = 64;
 
-export function GameScreen({ game, selectedCardId, flash, notice, onSelect, onPlay, onEndMonth, onOpenMenu, onOpenHarvests }: Props) {
+export function GameScreen({ game, selectedCardId, flash, notice, onSelect, onPlay, onEndMonth, onOpenMenu, onOpenHarvests, onOpenTray }: Props) {
   const [detailCard, setDetailCard] = useState<Card>();
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState<Card>();
@@ -37,7 +38,7 @@ export function GameScreen({ game, selectedCardId, flash, notice, onSelect, onPl
   const handRef = useRef<HTMLDivElement>(null);
 
   const score = scoreGame(game);
-  const rank = rankProgress(score, game.years);
+  const rank = rankProgress(score, game.level);
   const lastMonthOfGame = game.month >= LAST_MONTH && game.year >= game.years;
   const yearEnd = game.month >= LAST_MONTH && !lastMonthOfGame;
   const nextLabel = lastMonthOfGame ? "畑づくりをしめくくる" : yearEnd ? `${game.year + 1}年目へ` : "次の月へ";
@@ -49,6 +50,9 @@ export function GameScreen({ game, selectedCardId, flash, notice, onSelect, onPl
   const targets = useMemo(() => targetsForCard(game, activeCardId), [game, activeCardId]);
   const coach = coachMessage(game, selected, targets);
   const usable = playableCount(game);
+  const remaining = remainingMoves(game);
+  const overflow = handOverflow(game);
+  const takes = takesLeft(game);
 
   useEffect(() => {
     if (!notice) return;
@@ -156,7 +160,7 @@ export function GameScreen({ game, selectedCardId, flash, notice, onSelect, onPl
         }
         if (dy < -14 && Math.abs(dy) > Math.abs(dx)) {
           const card = game.hand.find((item) => item.instanceId === start.cardId);
-          if (!card || (game.lockedEvents[card.instanceId] ?? 0) > 0) {
+          if (!card) {
             pending.current = undefined;
             return;
           }
@@ -196,13 +200,14 @@ export function GameScreen({ game, selectedCardId, flash, notice, onSelect, onPl
 
   const requestEndMonth = () => {
     feedback.tap();
-    if (usable > 0) setConfirmEnd(true);
+    if (overflow === 0 && remaining > 0) setConfirmEnd(true);
     else onEndMonth();
   };
 
   const dragCard = drag ? game.hand.find((card) => card.instanceId === drag.cardId) : undefined;
   const selectedAvailability = selected ? getCardAvailability(game, selected.instanceId) : undefined;
-  const canDiscard = selected && selected.type !== "pest" && selected.type !== "weather";
+  const canDiscard = Boolean(selected);
+  const weatherLeft = game.weather ? game.weather.untilTurn - currentTurn(game) : 0;
 
   return (
     <div className={`game-screen season-${season}${drag ? " is-dragging" : ""}`}>
@@ -233,18 +238,22 @@ export function GameScreen({ game, selectedCardId, flash, notice, onSelect, onPl
         <span className="status-pill" aria-label={`山札${game.deck.length}枚`}>
           <Icon name="deck" size={15} /> 山札 <b>{game.deck.length}</b>
         </span>
-        <span className={`status-pill weather${game.weather ? " active" : ""}`}>
+        <span
+          className={`status-pill weather${game.weather ? " active" : ""}`}
+          aria-label={game.weather ? `${game.weather.card.name}、収穫−${game.weather.penalty}、${weatherLeft > 0 ? "来月まで" : "今月まで"}` : "天気はおだやか"}
+        >
           <Icon name={game.weather ? "cloud" : "sun"} size={15} />
           {game.weather ? (
             <>
-              {game.weather.name} <b>残{game.weather.turns}</b>
+              {game.weather.card.name} <b>−{game.weather.penalty}</b>
+              <small>{weatherLeft > 0 ? "来月まで" : "今月まで"}</small>
             </>
           ) : (
             "おだやか"
           )}
         </span>
-        <button type="button" className="status-pill basket" onClick={onOpenHarvests}>
-          <Icon name="basket" size={15} /> 収穫 <b>{game.harvests.length}</b>
+        <button type="button" className={`status-pill tray-pill${takes ? " active" : ""}`} onClick={onOpenTray} aria-label={`収穫カード置き場。今月あと${takes}枚取れる`}>
+          <Icon name="basket" size={15} /> 収穫カード <b>あと{takes}</b>
         </button>
       </div>
 
@@ -264,6 +273,8 @@ export function GameScreen({ game, selectedCardId, flash, notice, onSelect, onPl
             hovered={drag?.hoverPlot === index}
             flashKey={flash?.plotIndex === index ? flash.key : undefined}
             onActivate={() => activatePlot(index)}
+            onTake={() => onPlay({ kind: "take", plotIndex: index })}
+            onHarvest={() => onPlay({ kind: "harvest", plotIndex: index })}
           />
         ))}
       </main>
@@ -293,10 +304,12 @@ export function GameScreen({ game, selectedCardId, flash, notice, onSelect, onPl
         ) : (
           <div className="tray-head">
             <span className="tray-count">
-              <strong>手札 {game.hand.length}枚</strong>
+              <strong className={overflow ? "over" : ""}>
+                手札 {game.hand.length}/{HAND_LIMIT}枚
+              </strong>
               <span className={usable ? "usable" : ""}>{usable ? `今使える ${usable}枚` : "使えるカードなし"}</span>
             </span>
-            <button type="button" className={`next-month${usable === 0 ? " is-ready" : ""}`} onClick={requestEndMonth}>
+            <button type="button" className={`next-month${remaining === 0 ? " is-ready" : ""}`} onClick={requestEndMonth}>
               <span>
                 <strong>{nextLabel}</strong>
                 <small>{nextSub}</small>
@@ -317,13 +330,12 @@ export function GameScreen({ game, selectedCardId, flash, notice, onSelect, onPl
             <Icon name="back" size={20} />
           </button>
         <div className="hand" ref={handRef} onScroll={updateHandEdges}>
-          {hand.map(({ card, playable, message, locked }) => (
+          {hand.map(({ card, playable, message }) => (
             <HandCard
               key={card.instanceId}
               card={card}
               playable={playable}
               message={message}
-              locked={locked}
               selected={card.instanceId === activeCardId}
               onSelect={() => selectCard(card)}
               onPointerDown={(event) => startPointer(event, card)}
@@ -376,7 +388,7 @@ export function GameScreen({ game, selectedCardId, flash, notice, onSelect, onPl
       {confirmEnd ? (
         <ConfirmDialog
           title={lastMonthOfGame ? "畑づくりをしめくくる？" : `${nextLabel.replace("次の月へ", `${game.month + 1}月へ`)}進む？`}
-          body={<p>まだ使えるカードが{usable}枚あります。このまま進んでもいいですか？</p>}
+          body={<p>まだできること（植える・資材・収穫カードを取る・収穫する）が残っています。このまま進んでもいいですか？</p>}
           confirmLabel="進む"
           cancelLabel="畑にもどる"
           onCancel={() => setConfirmEnd(false)}
@@ -390,7 +402,7 @@ export function GameScreen({ game, selectedCardId, flash, notice, onSelect, onPl
       {confirmDiscard ? (
         <ConfirmDialog
           title="カードを捨てる？"
-          body={<p>「{confirmDiscard.name}」を廃棄箱へ。捨てたカードは戻りません。区画の行動は使いません。</p>}
+          body={<p>「{confirmDiscard.name}」を捨て札へ。区画の行動は使いません。</p>}
           confirmLabel="捨てる"
           tone="danger"
           onCancel={() => setConfirmDiscard(undefined)}

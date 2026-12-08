@@ -4,7 +4,9 @@ import { clearSavedGame, loadSavedGame, saveGame, type SavedGame } from "@engine
 
 /** The production app keeps its own keys so it never collides with the prototype's save. */
 const SAVE_KEY = `yasai-app.save.v${GAME_SCHEMA_VERSION}`;
-const PROFILE_KEY = "yasai-app.profile.v1";
+/** Rules v2.0 changed the scoring, so v2 keeps its own records. Only settings and the last name carry over from v1. */
+const PROFILE_KEY = "yasai-app.profile.v2";
+const LEGACY_PROFILE_KEY = "yasai-app.profile.v1";
 
 export type CollectionEntry = { count: number; best: Quality };
 /** `id` is the game it came from; `name` is the arcade-style name typed when the score was registered. */
@@ -14,7 +16,7 @@ export type LevelRecord<T> = Record<Level, T>;
 export const HISTORY_LIMIT = 10;
 
 export type Profile = {
-  version: 1;
+  version: 2;
   bestScore: number;
   best: LevelRecord<number>;
   history: LevelRecord<ScoreEntry[]>;
@@ -29,7 +31,7 @@ export type Profile = {
 
 function freshProfile(): Profile {
   return {
-    version: 1,
+    version: 2,
     bestScore: 0,
     best: { easy: 0, normal: 0, hard: 0 },
     history: { easy: [], normal: [], hard: [] },
@@ -72,9 +74,9 @@ export function loadProfile(): Profile {
   const base = freshProfile();
   try {
     const raw = storage()?.getItem(PROFILE_KEY);
-    if (!raw) return base;
+    if (!raw) return fromLegacy(base);
     const parsed = JSON.parse(raw) as Partial<Profile>;
-    if (parsed.version !== 1) return base;
+    if (parsed.version !== 2) return base;
     return {
       ...base,
       ...parsed,
@@ -83,6 +85,21 @@ export function loadProfile(): Profile {
       history: { ...base.history, ...parsed.history },
       collection: { ...parsed.collection },
       recordedGames: Array.isArray(parsed.recordedGames) ? parsed.recordedGames.slice(-20) : [],
+    };
+  } catch {
+    return base;
+  }
+}
+
+function fromLegacy(base: Profile): Profile {
+  try {
+    const raw = storage()?.getItem(LEGACY_PROFILE_KEY);
+    if (!raw) return base;
+    const legacy = JSON.parse(raw) as { settings?: Partial<Profile["settings"]>; lastName?: unknown };
+    return {
+      ...base,
+      settings: { ...base.settings, ...legacy.settings },
+      lastName: typeof legacy.lastName === "string" ? legacy.lastName : "",
     };
   } catch {
     return base;

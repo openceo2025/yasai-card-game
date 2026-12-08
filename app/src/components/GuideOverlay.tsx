@@ -16,25 +16,46 @@ const pages: Page[] = [
       <div className="guide-art row">
         <CropIcon crop="ホウレンソウ" />
         <CropIcon crop="トマト" mood="joy" />
-        <CropIcon crop="カブ" />
+        <CropIcon crop="イチゴ" />
       </div>
     ),
     body: (
       <>
-        <p>1ターンは1か月。4つの区画で野菜を育てて収穫します。初級は1年、中級は2年、上級は3年のあいだ畑を育てます。</p>
-        <p>
-          最後の12月が終わったときの点数で称号が決まるよ。<b>初級の最初の目標は5点「見習い農家」</b>。
-        </p>
-        <p>初級は野菜5種類で収穫は必ず成功、中級は全14種類、上級は病害虫や悪い天気も起こります。</p>
+        <p>1ターンは1か月。4つの区画で野菜を育てて収穫し、点数を集めます。初級は1年、中級は2年、上級は3年。</p>
+        <p>最後の12月が終わったときの合計点で称号が決まるよ。</p>
       </>
     ),
   },
   {
-    title: "光るカード → 区画をタップ",
+    title: "野菜は「ペア」で収穫する",
+    art: (
+      <div className="guide-art row">
+        <span className="guide-card">
+          <CardArt card={sample("spinach-seed")} />
+          <small>種・苗カード</small>
+        </span>
+        <span className="guide-formula">＋</span>
+        <span className="guide-card glow">
+          <CardArt card={sample("spinach-harvest")} />
+          <small>収穫カード</small>
+        </span>
+      </div>
+    ),
+    body: (
+      <>
+        <p>手札から種・苗カードを植えたら、「収穫カード置き場」から同じ野菜の収穫カードを取って、野菜の上に置こう（ペア）。</p>
+        <p>
+          収穫カードは山札には入っていないよ。取れるのは<b>1か月に1枚</b>（初級は2枚）。取るのに区画の行動は使いません。
+        </p>
+      </>
+    ),
+  },
+  {
+    title: "1か月の流れ",
     art: (
       <div className="guide-art row">
         <span className="guide-card glow">
-          <CardArt card={sample("spinach-seed")} />
+          <CardArt card={sample("tomato-seedling")} />
           <small>今植えられる</small>
         </span>
         <Icon name="next" size={28} className="guide-arrow" />
@@ -43,8 +64,26 @@ const pages: Page[] = [
     ),
     body: (
       <>
-        <p>光っているカードは今月使えるカード。タップして、光った区画をタップすれば植えられます（区画へドラッグしてもOK）。</p>
-        <p>1つの区画でできる行動は、1か月に1回まで。</p>
+        <p>①植える・資材を使う・収穫する（どれも1つの区画で1か月に1回まで）②収穫カードを取る ③「次の月へ」で山札から2枚引く。</p>
+        <p>光っているカードは今月使えるカード。タップして、光った区画をタップしよう（区画へドラッグしてもOK）。手札は月のおわりに7枚まで。</p>
+      </>
+    ),
+  },
+  {
+    title: "植えどき・育つまで・とりどき",
+    art: (
+      <div className="guide-art row">
+        <CropIcon crop="カブ" />
+        <span className="guide-formula">
+          植えて2か月
+          <em>→ 収穫期間</em>
+        </span>
+      </div>
+    ),
+    body: (
+      <>
+        <p>カードには「植えどき」「育つまで（○か月）」「とりどき」が書いてあるよ。植えた月から「育つまで」たつと、とりどきの月が収穫期間になります。</p>
+        <p>収穫期間が終わるまでに1回もとれないと、野菜は枯れてしまう。区画には収穫期間がいつか表示されるよ。</p>
       </>
     ),
   },
@@ -53,11 +92,11 @@ const pages: Page[] = [
     art: (
       <div className="guide-art row">
         <span className="guide-card">
-          <CardArt card={sample("spinach-harvest")} />
-          <small>今収穫できる</small>
+          <CardArt card={sample("tomato-harvest")} />
+          <small>難しさ3</small>
         </span>
         <span className="guide-formula">
-          出目 + 補正 &gt; 難易度
+          出目 + 補正 &gt; 難しさ
           <em>で成功！</em>
         </span>
       </div>
@@ -65,26 +104,57 @@ const pages: Page[] = [
     body: (
       <>
         <p>
-          収穫時期になったら「収穫カード」を使おう。こえた差で品質が決まります：<b className="txt-good">良 1点</b>・<b className="txt-great">優 3点</b>・
-          <b className="txt-best">秀 5点</b>。
+          区画の「収穫する」でサイコロ。難しさより1大きいと<b className="txt-good">良</b>、2大きいと<b className="txt-great">優</b>、3以上で<b className="txt-best">秀</b>。
         </p>
-        <p>相性のよい野菜を上下のとなりに植えたり、資材で守ったりすると+1。害虫や悪い天気は−1。</p>
+        <p>点数は野菜ごとにちがい、収穫カードに書いてあるよ（トマトなら良4点・優6点・秀8点）。失敗しても、収穫期間のうちなら来月また挑戦できる。初級は失敗なし。</p>
       </>
     ),
   },
   {
-    title: "「次の月へ」で2枚引く",
+    title: "くり返し収穫と冬越し野菜",
     art: (
       <div className="guide-art row">
-        <CardArt card={sample("long-rain")} className="guide-mini" />
+        <CropIcon crop="トマト" mood="joy" />
+        <CropIcon crop="タマネギ" />
+        <CropIcon crop="エンドウ" />
+      </div>
+    ),
+    body: (
+      <>
+        <p>トマト・キュウリ・ナスなどの「くり返し収穫」の野菜は、収穫期間のあいだ毎月とれる。ほかの野菜は1回とれたら畑を片付けます。</p>
+        <p>タマネギ・ソラマメ・エンドウ・イチゴは「冬越し野菜」。秋に植えて、次の年の春にとれるよ（中級・上級）。</p>
+      </>
+    ),
+  },
+  {
+    title: "資材・連作・相性",
+    art: (
+      <div className="guide-art row">
+        <CardArt card={sample("tunnel")} className="guide-mini" />
         <CardArt card={sample("compost")} className="guide-mini" />
+        <CropIcon crop="バジル" />
+      </div>
+    ),
+    body: (
+      <>
+        <p>資材を野菜に使うと収穫+1（1つの野菜に1枚まで）。前作と同じ科を同じ区画に植えると「連作」で−1。</p>
+        <p>たい肥は空いた区画に使う「土づくり」。次に植えた野菜は連作にならず+1。相性のよい野菜を上下のとなりで育てると、おたがい+1。</p>
+      </>
+    ),
+  },
+  {
+    title: "上級のできごと",
+    art: (
+      <div className="guide-art row">
+        <CardArt card={sample("aphid")} className="guide-mini" />
+        <CardArt card={sample("long-rain")} className="guide-mini" />
         <CardArt card={sample("ladybug")} className="guide-mini" />
       </div>
     ),
     body: (
       <>
-        <p>月の終わりに山札から2枚。<b>上級</b>では、病害虫と天候のカードが引いた瞬間に起こります。</p>
-        <p>同じ科の野菜を同じ区画で続けて育てると「連作」で品質が下がるよ。たい肥で防げます。収穫時期を過ぎた野菜は枯れてしまうので注意。</p>
+        <p>上級では、害虫や天気のカードが引いた瞬間に起こります（手札には入らない）。害虫は−1、長雨などの天気はすべての収穫が−1（台風は−2）。</p>
+        <p>トンネル・防虫ネット・べたがけは「虫よけ」。害虫が来たら代わりに守ってくれる。ついた害虫は、てんとう虫で取りのぞけるよ。</p>
       </>
     ),
   },

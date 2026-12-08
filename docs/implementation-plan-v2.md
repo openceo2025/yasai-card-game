@@ -111,10 +111,10 @@ export function formatMonthRanges(months?: readonly number[]): string; // v1 と
 
 export type LevelDef = { id: Level; name: string; years: number; events: boolean; guaranteedHarvest: boolean; fetchPerMonth: number; ranks: { min: number; name: string }[] };
 export const LEVELS: Record<Level, LevelDef>;
-// easy:   初級 1年 events:false guaranteed:true  fetch:2 ranks 0/40/55/70
-// normal: 中級 2年 events:false guaranteed:false fetch:1 ranks 0/80/105/135
-// hard:   上級 3年 events:true  guaranteed:false fetch:1 ranks 0/100/130/160
-// 称号名: 見習い農家 / 一人前農家 / 名人農家 / 伝説の農家（ランクラインはステージ4で測り直す）
+// easy:   初級 1年 events:false guaranteed:true  fetch:2 ranks 0/40/55/75
+// normal: 中級 2年 events:false guaranteed:false fetch:1 ranks 0/75/105/135
+// hard:   上級 3年 events:true  guaranteed:false fetch:1 ranks 0/100/130/165
+// 称号名: 見習い農家 / 一人前農家 / 名人農家 / 伝説の農家（ステージ4の実測で確定）
 ```
 
 ### データ検証（`src/game/validation.ts`）
@@ -406,7 +406,7 @@ export type PlotInfo = {
 - `app/src/lib/persistence.ts`: 保存キーは schema 5 で自動的に別になる。端末内の記録 `PROFILE_KEY` を `yasai-app.profile.v2` にする（v1 の記録とまぜない）。古いキーは消さずに放置してよい。
 - `app/src/lib/ranking.ts`: 共有の `scores2/<userId>` と非公開の `data/users/<userId>/records2` を使う（項目は v1 と同じ: 難易度ごとのベスト点・日時・3文字の名前）。
 - ランキング画面に「ルールが新しくなったので、ランキングは v2 から」と小さく書く。
-- Artifact の公開時に宣言する capabilities: `db.rules` に `{path: "scores2", read: "view", write: "admin"}` と `{path: "scores2/{self}", write: "interact"}` を加える（v1 の `scores` の規則は残してよい）。`user` は id だけ（`{"scopes": []}`）。
+- Artifact の公開時に宣言する capabilities: `db.rules` に `{path: "scores2", read: "view", write: "admin"}` と `{path: "scores2/{self}", write: "interact"}` を加える（v1 の `scores` の規則は残してよい）。`user` は id だけ（`{}`。`profile` スコープは使わない）。
 
 ## 11. ステージ9: 文書
 
