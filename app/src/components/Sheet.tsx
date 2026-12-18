@@ -49,6 +49,7 @@ export function ConfirmDialog({
   confirmLabel,
   cancelLabel = "やめる",
   tone = "primary",
+  preferCancel = false,
   onConfirm,
   onCancel,
 }: {
@@ -57,27 +58,29 @@ export function ConfirmDialog({
   confirmLabel: string;
   cancelLabel?: string;
   tone?: "primary" | "danger";
+  preferCancel?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
   const confirmRef = useRef<HTMLButtonElement>(null);
+  const cancelButton = useRef<HTMLButtonElement>(null);
   const cancelRef = useRef(onCancel);
   cancelRef.current = onCancel;
   useEffect(() => {
-    confirmRef.current?.focus({ preventScroll: true });
+    (preferCancel ? cancelButton : confirmRef).current?.focus({ preventScroll: true });
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") cancelRef.current();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [preferCancel]);
   return (
     <div className="dialog-layer" role="presentation" onClick={onCancel}>
       <div className="dialog paper" role="alertdialog" aria-modal="true" aria-label={title} onClick={(event) => event.stopPropagation()}>
         <h2>{title}</h2>
         <div className="dialog-body">{body}</div>
         <div className="dialog-actions">
-          <button type="button" className="btn btn-ghost" onClick={onCancel}>
+          <button type="button" ref={cancelButton} className="btn btn-ghost" onClick={onCancel}>
             {cancelLabel}
           </button>
           <button type="button" ref={confirmRef} className={`btn ${tone === "danger" ? "btn-danger" : "btn-primary"}`} onClick={onConfirm}>

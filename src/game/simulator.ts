@@ -1,6 +1,6 @@
 // Balance simulator for rules v2.0. The three players only choose among legal engine moves; every rule runs in engine.ts.
 // The policies are ports of tools/rule-lab/veglab.ts (smart = plans ahead, naive = plays whatever fits, random = random legal moves).
-import { cropsForLevel, isCompanionCrop, isPlantCard, LEVELS, QUALITIES, type Card, type Level, type Quality } from "./cards";
+import { cropsForLevel, materialHarvestBonus, isCompanionCrop, isPlantCard, LEVELS, QUALITIES, type Card, type Level, type Quality } from "./cards";
 import {
   advanceMonth,
   applyGameMove,
@@ -188,13 +188,14 @@ function successChance(card: Card, modifier: number, sure: boolean): number {
   return count / 6;
 }
 
-/** Expected points from `tries` monthly rolls at a fixed modifier. */
-function totalEV(card: Card, modifier: number, tries: number, sure: boolean): number {
+/** Expected points from monthly rolls; a repeat crop may lose its first-pick bonus after its first success. */
+function totalEV(card: Card, modifier: number, tries: number, sure: boolean, afterSuccess = modifier): number {
   if (tries <= 0) return 0;
   const per = rollEV(card, modifier, sure);
-  if (card.repeat) return per * tries;
+  if (card.repeat && afterSuccess === modifier) return per * tries;
   const chance = successChance(card, modifier, sure);
-  return chance > 0 ? (per * (1 - (1 - chance) ** tries)) / chance : 0;
+  const firstTries = chance > 0 ? (1 - (1 - chance) ** tries) / chance : tries;
+  return per * firstTries + (card.repeat ? rollEV(card, afterSuccess, sure) * (tries - firstTries) : 0);
 }
 
 function hasCompanion(state: GameState, plotIndex: number, name: string): boolean {
@@ -326,11 +327,14 @@ function smartOptions(state: GameState): Option[] {
     const weatherEnds = state.weather && state.weather.untilTurn <= turn ? state.weather.penalty : 0;
     const later = modifier + weatherEnds;
     const triesAfter = crop.windowTo - Math.max(crop.windowFrom, turn + 1) + 1;
-    const idle = totalEV(crop.plant, later, triesAfter, sure);
+    const firstOnly = crop.material ? materialHarvestBonus(crop.material, crop.picks) - 1 : 0;
+    const idle = totalEV(crop.plant, later, triesAfter, sure, later - firstOnly);
     const harvest: GameMove = { kind: "harvest", plotIndex };
     if (legal(state, harvest)) {
       const now = rollEV(crop.plant, modifier, sure);
-      const total = crop.plant.repeat ? now + idle : now + (1 - successChance(crop.plant, modifier, sure)) * idle;
+      const chance = successChance(crop.plant, modifier, sure);
+      const ifSuccess = crop.plant.repeat ? totalEV(crop.plant, later - firstOnly, triesAfter, sure) : 0;
+      const total = now + (1 - chance) * idle + chance * ifSuccess;
       options.push({ value: total - idle + 0.001, move: harvest });
     }
     const seen = new Set<string>();
@@ -339,10 +343,11 @@ function smartOptions(state: GameState): Option[] {
       const move: GameMove = { kind: "material", cardId: card.instanceId, plotIndex };
       if (!legal(state, move)) continue;
       seen.add(card.id);
-      const after = later + (card.material === "ladybug" ? crop.pests.length : 1);
+      const after = later + (card.material === "ladybug" ? crop.pests.length : materialHarvestBonus(card, crop.picks));
+      const dropAfterSuccess = card.material === "ladybug" ? firstOnly : materialHarvestBonus(card, crop.picks) - 1;
       // Prefer the specialised card when several would do; keep the guards for levels with pests.
       const tie = (card.only ? 0.03 : 0) + (Boolean(card.guard) === LEVELS[state.level].events ? 0.02 : 0);
-      options.push({ value: totalEV(crop.plant, after, triesAfter, sure) - idle + tie, move });
+      options.push({ value: totalEV(crop.plant, after, triesAfter, sure, after - dropAfterSuccess) - idle + tie, move });
     }
   }
   return options;

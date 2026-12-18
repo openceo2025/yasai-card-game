@@ -306,7 +306,7 @@ const tests: Test[] = [
     },
   },
   {
-    name: "資材: +1を1枚まで、使える野菜の制限、くり返し収穫で毎回効く",
+    name: "資材: 専用は初収穫まで+2。失敗では変わらず、成功後のくり返しは+1",
     run: () => {
       let game = setup("normal", 1, 6);
       game.plots[0] = { crop: crop("edamame-seed", 4, 7, 9) };
@@ -317,21 +317,37 @@ const tests: Test[] = [
         "支柱ネットはトマト・キュウリ・ナス・ピーマン・エンドウ・ソラマメだけ",
       );
       game = move(game, { kind: "material", cardId: net.instanceId, plotIndex: 1 });
-      assertEqual(getHarvestModifierBreakdown(game, 1).material.value, 1);
+      assertEqual(getHarvestModifierBreakdown(game, 1).material.value, 2);
       assertEqual(getMoveError(game, { kind: "material", cardId: mulch.instanceId, plotIndex: 1 }), "資材はもうついている");
       game = nextMonth(game);
       assertEqual(getMoveError(game, { kind: "material", cardId: mulch.instanceId, plotIndex: 1 }), "資材はもうついている");
-      game = harvestWith(game, 1, 2).state;
-      assertEqual(game.lastRoll?.modifier, 1);
+      game = harvestWith(game, 1, 1).state;
+      assertEqual(game.lastRoll?.modifier, 2);
       assertEqual(game.lastRoll?.quality, undefined);
       game = nextMonth(game);
-      game = harvestWith(game, 1, 3).state;
+      game = harvestWith(game, 1, 2).state;
       assertEqual(game.lastRoll?.quality, "良");
       assertEqual(getHarvestModifierBreakdown(game, 1).material.value, 1);
       game.month = 8;
       game.deck = filler(4);
       game = advanceMonth(game).state;
       assert(game.discard.some((item) => item.instanceId === net.instanceId), "資材が捨て札へ行っていない");
+    },
+  },
+  {
+    name: "スイカ: 汎用資材と旧セーブは2面、専用資材は3面で成功。確率表示と6面の実判定が一致",
+    run: () => {
+      for (const [id, legacy, expected] of [["tunnel", false, 2], ["hand-pollination", false, 3], ["hand-pollination", true, 2]] as const) {
+        const game = setup("normal", 1, 7);
+        const item = card(id, "m");
+        if (legacy) delete item.harvestBonus;
+        game.plots[0] = { crop: { ...crop("watermelon-seedling", 4, 7, 8, "h"), material: item } };
+        const saved = JSON.parse(JSON.stringify(game)) as GameState;
+        assertEqual(getPlotInfo(saved, 0).harvest.odds?.success, expected / 6);
+        let wins = 0;
+        for (let die = 1; die <= 6; ++die) if (harvestWith(saved, 0, die).state.lastRoll?.success) ++wins;
+        assertEqual(wins, expected);
+      }
     },
   },
   {

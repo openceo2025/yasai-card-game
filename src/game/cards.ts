@@ -40,6 +40,7 @@ export type CropDef = {
 };
 
 export type MaterialDef = {
+  harvestBonus?: 1 | 2;
   id: string;
   name: string;
   kind: MaterialKind;
@@ -82,6 +83,8 @@ export type CardDef = {
   companion?: string[];
   overwinter?: boolean;
   material?: MaterialKind;
+  /** Snapshot in a dealt card. A v2.0 saved card without this field keeps its original +1. */
+  harvestBonus?: 1 | 2;
   guard?: boolean;
   only?: readonly string[];
   event?: EventKind;
@@ -91,6 +94,11 @@ export type CardDef = {
 };
 
 export type Card = CardDef & { instanceId: string };
+
+/** Only call for an attached material or one being considered for attachment. */
+export function materialHarvestBonus(card: Pick<CardDef, "harvestBonus">, previousPicks = 0): number {
+  return previousPicks === 0 ? (card.harvestBonus ?? 1) : 1;
+}
 
 const ALL: readonly Level[] = ["easy", "normal", "hard"];
 const FULL: readonly Level[] = ["normal", "hard"];
@@ -156,23 +164,25 @@ export const MATERIALS: readonly MaterialDef[] = [
   { id: "mulch", name: "敷きわら", kind: "cover", guard: false, copies: 2, levels: ALL, effect: "収穫+1。" },
   {
     id: "support-net",
+    harvestBonus: 2,
     name: "支柱ネット",
     kind: "cover",
     guard: false,
     only: ["トマト", "キュウリ", "ナス", "ピーマン", "エンドウ", "ソラマメ"],
     copies: 2,
     levels: ALL,
-    effect: "収穫+1。トマト・キュウリ・ナス・ピーマン・エンドウ・ソラマメだけ。",
+    effect: "初収穫まで+2、2回目から+1。虫よけなし。トマト・キュウリ・ナス・ピーマン・エンドウ・ソラマメだけ。",
   },
   {
     id: "hand-pollination",
+    harvestBonus: 2,
     name: "人工授粉",
     kind: "cover",
     guard: false,
     only: ["スイカ", "トウモロコシ", "イチゴ"],
     copies: 2,
     levels: FULL,
-    effect: "収穫+1。スイカ・トウモロコシ・イチゴだけ。",
+    effect: "初収穫まで+2、2回目から+1。虫よけなし。スイカ・トウモロコシ・イチゴだけ。",
   },
   { id: "compost", name: "牛糞たい肥", kind: "compost", guard: false, copies: 3, levels: ALL, effect: "空いている区画に使う（土づくり）。次に植えた野菜は連作にならず、収穫+1。" },
   { id: "ladybug", name: "てんとう虫", kind: "ladybug", guard: false, copies: 3, levels: HARD, effect: "害虫がついた野菜に使う。その野菜の害虫をすべて取りのぞく。" },
@@ -247,6 +257,7 @@ export const cardDefs: CardDef[] = [
       copies: item.copies,
       levels: item.levels,
       material: item.kind,
+      ...(item.harvestBonus ? { harvestBonus: item.harvestBonus } : {}),
       guard: item.guard,
       ...(item.only ? { only: item.only } : {}),
       effect: item.effect,

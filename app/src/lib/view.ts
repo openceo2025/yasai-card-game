@@ -1,6 +1,11 @@
-import { isPlantCard, LEVELS, type Card, type CardType, type Level } from "@engine/cards";
+import { isPlantCard, materialHarvestBonus, LEVELS, type Card, type CardType, type Level } from "@engine/cards";
 import {
+  applyGameMove,
   getCardAvailability,
+  getHarvestModifierBreakdown,
+  currentTurn,
+  harvestWindow,
+  lastTurn,
   getLegalMoves,
   getMovesForCard,
   getPlotInfo,
@@ -69,7 +74,7 @@ export function sortHand(state: GameState): { card: Card; playable: boolean; mes
     );
 }
 
-export type PlotTarget = { move: GameMove; label: string };
+export type PlotTarget = { move: GameMove; label: string; preview?: string };
 
 /** What the selected card would do on each plot, so the field can light up valid targets. */
 export function targetsForCard(state: GameState, cardId: string | undefined): Map<number, PlotTarget> {
@@ -80,7 +85,22 @@ export function targetsForCard(state: GameState, cardId: string | undefined): Ma
     if (move.kind !== "plant" && move.kind !== "material") continue;
     const label =
       move.kind === "plant" ? "ここに植える" : card?.material === "compost" ? "土づくり" : card?.material === "ladybug" ? "害虫をとる" : "ここに使う";
-    targets.set(move.plotIndex, { move, label });
+    // Preview the same deterministic transition the real button commits. Never roll dice or mutate the game.
+    let preview: string | undefined;
+    if (move.kind === "plant") {
+      const next = applyGameMove(state, move).state;
+      const crop = getPlotInfo(next, move.plotIndex).crop!;
+      const effects = getHarvestModifierBreakdown(next, move.plotIndex);
+      preview = [
+        `収穫は${crop.windowLabel}`,
+        effects.companion.value ? `相性+1（${[...new Set(effects.companion.with)].join("・")}）` : "",
+        effects.renzaku.value ? "連作−1" : "",
+        effects.material.value ? `土づくり+${effects.material.value}` : "",
+      ].filter(Boolean).join(" ／ ");
+    } else if (card?.material === "cover") {
+      preview = `収穫+${materialHarvestBonus(card, state.plots[move.plotIndex].crop?.picks)} ／ ${card.guard ? "虫よけあり" : "虫よけなし"}`;
+    }
+    targets.set(move.plotIndex, { move, label, preview });
   }
   return targets;
 }
@@ -104,6 +124,17 @@ export function remainingMoves(state: GameState): number {
   return getLegalMoves(state).filter((move) => move.kind !== "discard").length;
 }
 
+/** Last-chance harvests the player can still actually make (possibly after taking the card). */
+export function finalHarvests(state: GameState): string[] {
+  return state.plots.flatMap((_, index) => {
+    const info = getPlotInfo(state, index);
+    if (info.crop?.stage !== "lastChance" || info.acted) return [];
+    if (info.harvest.ok) return [`区画${index + 1}の${info.crop.name}`];
+    if (info.take.ok) return [`区画${index + 1}の${info.crop.name}（先に収穫カードを取る）`];
+    return [];
+  });
+}
+
 /** Harvest cards the player may still take this month. */
 export function takesLeft(state: GameState): number {
   return Math.max(0, LEVELS[state.level].fetchPerMonth - state.fetched);
@@ -116,7 +147,7 @@ export function coachMessage(state: GameState, selected: Card | undefined, targe
     if (targets.size === 0) return { text: `${getCardAvailability(state, selected.instanceId).message}。いまは使えないよ。`, mood: "worried" };
     if (selected.material === "compost") return { text: "空いている区画に使うと土づくり。次に植える野菜が+1で、連作にもならないよ。", mood: "happy" };
     if (selected.material === "ladybug") return { text: "害虫がついた野菜の区画をタップしよう。", mood: "happy" };
-    if (selected.type === "material") return { text: "資材を使う区画をタップしよう。収穫が+1になるよ。", mood: "happy" };
+    if (selected.type === "material") return { text: materialHarvestBonus(selected) === 2 ? "光っている区画を選ぼう。初収穫までは+2、2回目からは+1だよ。" : "使う区画をタップしよう。収穫が+1になるよ。", mood: "happy" };
     return { text: "光っている区画をタップして植えよう。", mood: "happy" };
   }
   const harvestable = harvestablePlots(state);
@@ -135,11 +166,12 @@ export function coachMessage(state: GameState, selected: Card | undefined, targe
 export function nextUseLabel(state: GameState, card: Card): string {
   if (!isPlantCard(card)) return getCardAvailability(state, card.instanceId).message;
   if (card.plantMonths?.includes(state.month)) return getCardAvailability(state, card.instanceId).message;
-  for (let offset = 1; offset <= 12; offset += 1) {
+  const now = currentTurn(state), end = lastTurn(state);
+  for (let offset = 1; offset <= 12 && now + offset <= end; offset += 1) {
     const month = ((state.month - 1 + offset) % 12) + 1;
-    if (card.plantMonths?.includes(month)) return `次の植えどきは${month}月（${offset}か月後）`;
+    if (card.plantMonths?.includes(month) && harvestWindow(card, now + offset, end)) return `次の植えどきは${month}月（${offset}か月後）`;
   }
-  return "";
+  return "今回はもう収穫に間に合わない";
 }
 
 export function percent(value: number): string {

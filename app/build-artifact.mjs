@@ -5,6 +5,7 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+const offlinePreview = process.argv.includes("--offline-preview");
 const appDir = dirname(fileURLToPath(import.meta.url));
 const distDir = join(appDir, "dist");
 const outDir = join(appDir, "dist-artifact");
@@ -26,16 +27,16 @@ const skeleton =
   "img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}";
 
 const page = `<!DOCTYPE html>
-<html lang="ja">
+<html lang="ja"${offlinePreview ? ' data-local-playtest="true"' : ""}>
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
 <title>やさいカードゲーム</title>
 <meta name="claude:search" content="${search}" />
 <style>${skeleton}</style>
-<link rel="preconnect" href="https://fonts.googleapis.com" />
+${offlinePreview ? "" : `<link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Mochiy+Pop+One&family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Mochiy+Pop+One&family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet" />`}
 <style>
 ${styles}
 </style>
@@ -50,6 +51,6 @@ ${scripts}
 `;
 
 mkdirSync(outDir, { recursive: true });
-const outFile = join(outDir, "yasai-card-game.html");
+const outFile = join(outDir, offlinePreview ? "yasai-harvest-playtest.html" : "yasai-card-game.html");
 writeFileSync(outFile, page);
 console.log(`wrote ${outFile} (${Math.round(page.length / 1024)} KB)`);

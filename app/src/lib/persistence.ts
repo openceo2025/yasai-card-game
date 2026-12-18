@@ -1,12 +1,13 @@
+import { storagePrefix } from "./preview";
 import type { Level, Quality } from "@engine/cards";
 import { GAME_SCHEMA_VERSION, type GameState } from "@engine/engine";
 import { clearSavedGame, loadSavedGame, saveGame, type SavedGame } from "@engine/storage";
 
 /** The production app keeps its own keys so it never collides with the prototype's save. */
-const SAVE_KEY = `yasai-app.save.v${GAME_SCHEMA_VERSION}`;
+const SAVE_KEY = `${storagePrefix}.save.v${GAME_SCHEMA_VERSION}`;
 /** Rules v2.0 changed the scoring, so v2 keeps its own records. Only settings and the last name carry over from v1. */
-const PROFILE_KEY = "yasai-app.profile.v2";
-const LEGACY_PROFILE_KEY = "yasai-app.profile.v1";
+const PROFILE_KEY = `${storagePrefix}.profile.v2`;
+const LEGACY_PROFILE_KEY = `${storagePrefix}.profile.v1`;
 
 export type CollectionEntry = { count: number; best: Quality };
 /** `id` is the game it came from; `name` is the arcade-style name typed when the score was registered. */

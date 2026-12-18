@@ -7,7 +7,7 @@ import { CardFace, HandCard } from "../components/Cards";
 import { PlotBed } from "../components/PlotBed";
 import { ConfirmDialog, Sheet } from "../components/Sheet";
 import { feedback } from "../lib/feedback";
-import { coachMessage, playableCount, rankProgress, remainingMoves, sortHand, takesLeft, targetsForCard, typeLabel } from "../lib/view";
+import { coachMessage, finalHarvests, playableCount, rankProgress, remainingMoves, sortHand, takesLeft, targetsForCard, typeLabel } from "../lib/view";
 
 type Props = {
   game: GameState;
@@ -24,8 +24,11 @@ type Props = {
 
 type Drag = { cardId: string; x: number; y: number; hoverPlot?: number };
 
-/** The dragged card is drawn this far above the finger so it stays visible; drops are judged at its centre. */
-const GHOST_LIFT = 64;
+/** Never plant in a neighbouring bed just because the decorative ghost is lifted above the finger. */
+function plotAt(x: number, y: number): number | undefined {
+  const bed = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-plot-index]");
+  return bed ? Number(bed.dataset.plotIndex) : undefined;
+}
 
 export function GameScreen({ game, selectedCardId, flash, notice, onSelect, onPlay, onEndMonth, onOpenMenu, onOpenHarvests, onOpenTray }: Props) {
   const [detailCard, setDetailCard] = useState<Card>();
@@ -33,7 +36,7 @@ export function GameScreen({ game, selectedCardId, flash, notice, onSelect, onPl
   const [confirmDiscard, setConfirmDiscard] = useState<Card>();
   const [toast, setToast] = useState<string>();
   const [drag, setDrag] = useState<Drag>();
-  const pending = useRef<{ cardId: string; x: number; y: number; pointerId: number } | undefined>(undefined);
+  const pending = useRef<{ cardId: string; x: number; y: number; pointerId: number; dragging: boolean } | undefined>(undefined);
   const suppressClick = useRef(false);
   const handRef = useRef<HTMLDivElement>(null);
 
@@ -53,6 +56,7 @@ export function GameScreen({ game, selectedCardId, flash, notice, onSelect, onPl
   const remaining = remainingMoves(game);
   const overflow = handOverflow(game);
   const takes = takesLeft(game);
+  const lastPicks = useMemo(() => finalHarvests(game), [game]);
 
   useEffect(() => {
     if (!notice) return;
@@ -108,8 +112,8 @@ export function GameScreen({ game, selectedCardId, flash, notice, onSelect, onPl
     }
   }, [selectedCardId]);
 
-  const selectCard = (card: Card) => {
-    if (suppressClick.current) {
+  const selectCard = (card: Card, pointerClick: boolean) => {
+    if (pointerClick && suppressClick.current) {
       suppressClick.current = false;
       return;
     }
@@ -127,80 +131,67 @@ export function GameScreen({ game, selectedCardId, flash, notice, onSelect, onPl
     else setToast(targets.size ? "その区画には使えない。光っている区画を選ぼう。" : getCardAvailability(game, selected.instanceId).message);
   };
 
-  const hoverPlotAt = (x: number, fingerY: number): number | undefined => {
-    const y = fingerY - GHOST_LIFT;
-    const element = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-plot-index]");
-    if (element) return Number(element.dataset.plotIndex);
-    let best: { index: number; distance: number } | undefined;
-    for (const bed of document.querySelectorAll<HTMLElement>("[data-plot-index]")) {
-      const rect = bed.getBoundingClientRect();
-      if (x < rect.left || x > rect.right) continue;
-      const distance = y < rect.top ? rect.top - y : y > rect.bottom ? y - rect.bottom : 0;
-      if (distance <= 18 && (!best || distance < best.distance)) best = { index: Number(bed.dataset.plotIndex), distance };
-    }
-    return best?.index;
-  };
-
-  // Drag a card upward out of the hand to plant it; horizontal swipes keep scrolling the hand.
+  // A gesture is tracked synchronously, not through the frame-rate dependent rendered ghost.
   const startPointer = (event: ReactPointerEvent<HTMLButtonElement>, card: Card) => {
-    if (event.button !== 0) return;
-    pending.current = { cardId: card.instanceId, x: event.clientX, y: event.clientY, pointerId: event.pointerId };
+    if (event.button !== 0 || !event.isPrimary || pending.current) return;
+    suppressClick.current = false;
+    pending.current = { cardId: card.instanceId, x: event.clientX, y: event.clientY, pointerId: event.pointerId, dragging: false };
   };
 
   useEffect(() => {
+    const cancel = () => {
+      if (pending.current) suppressClick.current = true;
+      pending.current = undefined;
+      setDrag(undefined);
+    };
     const move = (event: PointerEvent) => {
       const start = pending.current;
       if (!start || event.pointerId !== start.pointerId) return;
-      const dx = event.clientX - start.x;
-      const dy = event.clientY - start.y;
-      if (!drag) {
-        if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy)) {
-          pending.current = undefined;
-          return;
-        }
-        if (dy < -14 && Math.abs(dy) > Math.abs(dx)) {
-          const card = game.hand.find((item) => item.instanceId === start.cardId);
-          if (!card) {
-            pending.current = undefined;
-            return;
-          }
-          feedback.select();
-          setDrag({ cardId: start.cardId, x: event.clientX, y: event.clientY });
-        }
-        return;
+      if (!start.dragging) {
+        const dx = event.clientX - start.x, dy = event.clientY - start.y;
+        if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy)) { cancel(); return; }
+        if (dy >= -14 || Math.abs(dy) <= Math.abs(dx)) return;
+        start.dragging = true;
+        feedback.select();
       }
       event.preventDefault();
-      setDrag((current) => (current ? { ...current, x: event.clientX, y: event.clientY, hoverPlot: hoverPlotAt(event.clientX, event.clientY) } : current));
+      setDrag({ cardId: start.cardId, x: event.clientX, y: event.clientY, hoverPlot: plotAt(event.clientX, event.clientY) });
     };
     const up = (event: PointerEvent) => {
       const start = pending.current;
       if (!start || event.pointerId !== start.pointerId) return;
       pending.current = undefined;
-      if (!drag) return;
+      if (!start.dragging) return;
       suppressClick.current = true;
-      window.setTimeout(() => (suppressClick.current = false), 50);
-      const plotIndex = hoverPlotAt(event.clientX, event.clientY);
-      const target = plotIndex === undefined ? undefined : targets.get(plotIndex);
+      const index = plotAt(event.clientX, event.clientY);
+      const target = index === undefined ? undefined : targetsForCard(game, start.cardId).get(index);
       setDrag(undefined);
       if (target) onPlay(target.move);
-      else {
-        onSelect(drag.cardId);
-        if (plotIndex !== undefined) setToast("その区画には使えない。光っている区画を選ぼう。");
-      }
+      else if (index !== undefined) setToast("その区画には使えない。カードは手札のままです。");
+    };
+    const lost = (event: PointerEvent) => { if (event.pointerId === pending.current?.pointerId) cancel(); };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || document.querySelector('[aria-modal="true"]')) return;
+      cancel();
+      if (selectedCardId) onSelect(undefined);
     };
     window.addEventListener("pointermove", move, { passive: false });
     window.addEventListener("pointerup", up);
-    window.addEventListener("pointercancel", up);
+    window.addEventListener("pointercancel", lost);
+    window.addEventListener("blur", cancel);
+    window.addEventListener("keydown", escape);
     return () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
-      window.removeEventListener("pointercancel", up);
+      window.removeEventListener("pointercancel", lost);
+      window.removeEventListener("blur", cancel);
+      window.removeEventListener("keydown", escape);
     };
-  }, [drag, game, targets, onPlay, onSelect]);
+  }, [game, selectedCardId, onPlay, onSelect]);
 
   const requestEndMonth = () => {
     feedback.tap();
-    if (overflow === 0 && remaining > 0) setConfirmEnd(true);
+    if (lastPicks.length || (overflow === 0 && remaining > 0)) setConfirmEnd(true);
     else onEndMonth();
   };
 
@@ -337,7 +328,7 @@ export function GameScreen({ game, selectedCardId, flash, notice, onSelect, onPl
               playable={playable}
               message={message}
               selected={card.instanceId === activeCardId}
-              onSelect={() => selectCard(card)}
+              onSelect={(event) => selectCard(card, event.detail !== 0)}
               onPointerDown={(event) => startPointer(event, card)}
             />
           ))}
@@ -388,9 +379,16 @@ export function GameScreen({ game, selectedCardId, flash, notice, onSelect, onPl
       {confirmEnd ? (
         <ConfirmDialog
           title={lastMonthOfGame ? "畑づくりをしめくくる？" : `${nextLabel.replace("次の月へ", `${game.month + 1}月へ`)}進む？`}
-          body={<p>まだできること（植える・資材・収穫カードを取る・収穫する）が残っています。このまま進んでもいいですか？</p>}
+          body={lastPicks.length ? (
+            <>
+              <p><strong>今月が最後の収穫チャンスです。</strong></p>
+              <ul>{lastPicks.map((label) => <li key={label}>{label}</li>)}</ul>
+              <p>{overflow ? "手札を整理して先へ進むと、" : "先へ進むと、"}この収穫の機会は戻りません。</p>
+            </>
+          ) : <p>今月はまだ畑でできることがあります。そのまま進みますか？</p>}
           confirmLabel="進む"
           cancelLabel="畑にもどる"
+          preferCancel={lastPicks.length > 0}
           onCancel={() => setConfirmEnd(false)}
           onConfirm={() => {
             setConfirmEnd(false);

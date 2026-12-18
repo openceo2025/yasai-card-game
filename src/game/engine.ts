@@ -7,6 +7,7 @@ import {
   isCompanionCrop,
   isEventCard,
   isPlantCard,
+  materialHarvestBonus,
   LEVELS,
   QUALITIES,
   type Card,
@@ -442,7 +443,7 @@ export function getHarvestModifierBreakdown(state: GameState, plotIndex: number)
       })
     : [];
   const companion = { value: companions.length ? 1 : 0, with: companions };
-  const material = crop?.material ? { value: 1, name: crop.material.name } : { value: 0 };
+  const material = crop?.material ? { value: materialHarvestBonus(crop.material, crop.picks), name: crop.material.name } : { value: 0 };
   const pests = { value: -(crop?.pests.length ?? 0), names: crop?.pests.map((card) => card.name) ?? [] };
   const renzaku = { value: crop?.renzaku ? -1 : 0 };
   const weather = crop && state.weather ? { value: -state.weather.penalty, name: state.weather.card.name } : { value: 0 };
@@ -608,7 +609,7 @@ export function applyGameMove(state: GameState, move: GameMove): GameTransition 
       const crop = plot.crop!;
       crop.material = card;
       events.push({ type: "material", plotIndex: move.plotIndex, card });
-      messages.push(`${card.name}を${crop.plant.crop}に使った（+1）。`);
+      messages.push(`${card.name}を${crop.plant.crop}に使った（+${materialHarvestBonus(card, crop.picks)}）。`);
     }
     next.plotActed[move.plotIndex] = true;
   } else if (move.kind === "take") {

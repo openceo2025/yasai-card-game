@@ -8,13 +8,14 @@
     "dev:app": "vite --configLoader runner --config app/vite.config.ts",
     "build": "tsc -b && vite build --configLoader runner",
     "build:app": "tsc -p app/tsconfig.json && vite build --configLoader runner --config app/vite.config.ts",
-    "test": "tsx src/game/engine.test.ts",
+    "test": "node --import tsx src/game/engine.test.ts && node tools/qa/harvest-view.test.mjs",
     "check": "npm run test && npm run build && npm run build:app",
     "preview": "vite preview --configLoader runner",
     "preview:app": "vite preview --configLoader runner --config app/vite.config.ts",
     "start:app": "npm run build:app && npm run preview:app",
+    "build:playtest": "npm run build:app && node app/build-artifact.mjs --offline-preview",
     "build:artifact": "npm run build:app && node app/build-artifact.mjs",
-    "simulate": "tsx src/game/simulate-cli.ts"
+    "simulate": "node --import tsx src/game/simulate-cli.ts"
   },
   "dependencies": {
     "react": "19.2.6",

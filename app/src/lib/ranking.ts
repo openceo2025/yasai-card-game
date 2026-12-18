@@ -1,3 +1,4 @@
+import { localPlaytest } from "./preview";
 import type { Level } from "@engine/cards";
 import { addToHistory, type LevelRecord, type ScoreEntry } from "./persistence";
 
@@ -36,6 +37,7 @@ const levels: Level[] = ["easy", "normal", "hard"];
 let connecting: Promise<RankingService | null> | undefined;
 
 function runtime(): ClaudeRuntime | undefined {
+  if (localPlaytest) return undefined;
   const candidate = (globalThis as { claude?: ClaudeRuntime }).claude;
   return candidate && typeof candidate.use === "function" ? candidate : undefined;
 }

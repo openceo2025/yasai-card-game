@@ -1,3 +1,4 @@
+import { localPlaytest } from "./lib/preview";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
@@ -11,7 +12,7 @@ createRoot(document.getElementById("root")!).render(
 );
 
 // Skip offline caching when embedded (e.g. inside a claude.ai Artifact viewer).
-if (import.meta.env.PROD && "serviceWorker" in navigator && window.self === window.top) {
+if (!localPlaytest && import.meta.env.PROD && "serviceWorker" in navigator && window.self === window.top) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("./sw.js").catch(() => {
       // Offline support is optional; the game works without it.

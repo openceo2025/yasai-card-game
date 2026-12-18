@@ -1,4 +1,5 @@
 import { getPlotInfo, type GameState, type PlotInfo } from "@engine/engine";
+import { materialHarvestBonus } from "@engine/cards";
 import type { MouseEvent } from "react";
 import { PlotPlant } from "../art/crops";
 import { CardArt } from "../art/scenery";
@@ -12,7 +13,7 @@ function badges(game: GameState, info: PlotInfo): Badge[] {
   const crop = info.crop;
   if (!crop) return [];
   const list: Badge[] = [];
-  if (crop.material) list.push({ key: "material", tone: crop.material.guard ? "guard" : "good", icon: crop.material.id, text: `${crop.material.name} +1${crop.material.guard ? "・虫よけ" : ""}` });
+  if (crop.material) list.push({ key: "material", tone: crop.material.guard ? "guard" : "good", icon: crop.material.id, text: `${crop.material.name} +${materialHarvestBonus(crop.material, crop.picks)}${crop.material.guard ? "・虫よけ" : ""}` });
   crop.pests.forEach((pest, index) => list.push({ key: `pest${index}`, tone: "bad", icon: pest.id, text: `${pest.name} −1` }));
   if (crop.renzaku) list.push({ key: "renzaku", tone: "warn", text: "連作 −1" });
   if (crop.companionWith.length) list.push({ key: "companion", tone: "good", text: `相性 +1（${[...new Set(crop.companionWith)].join("・")}）` });
@@ -97,14 +98,14 @@ export function PlotBed({
         <div className="bed-head">
           <strong>{name}</strong>
           {target ? (
-            <button type="button" className="bed-target" onClick={(event) => stop(event, onActivate)}>
+            <button type="button" className="bed-target" aria-label={`区画${index + 1}：${target.label}${target.preview ? "。" + target.preview : ""}`} onClick={(event) => stop(event, onActivate)}>
               {hovered ? "ここに置く" : target.label}
             </button>
           ) : (
             <span className={`bed-turn${info.acted ? " used" : ""}`}>{info.acted ? "今月済" : "今月OK"}</span>
           )}
         </div>
-        <p className="bed-sub">{sub}</p>
+        <p className={`bed-sub${target?.preview ? " bed-preview" : ""}`}>{target?.preview ?? sub}</p>
         {list.length ? (
           <ul className="bed-effects bed-badges">
             {list.map((badge) => (
@@ -133,7 +134,7 @@ export function PlotBed({
                   <CardArt card={crop.harvestCard} mood="joy" />
                 </span>
               ) : info.take.ok ? (
-                <button type="button" className="take-button" onClick={(event) => stop(event, onTake)}>
+                <button type="button" className="take-button" disabled={Boolean(target) || dimmed} onClick={(event) => stop(event, onTake)}>
                   収穫カードをとる
                 </button>
               ) : (
@@ -141,7 +142,7 @@ export function PlotBed({
               )}
             </span>
             {info.harvest.ok ? (
-              <button type="button" className="harvest-button" onClick={(event) => stop(event, onHarvest)}>
+              <button type="button" className="harvest-button" disabled={Boolean(target) || dimmed} onClick={(event) => stop(event, onHarvest)}>
                 収穫する{odds ? <b>{percent(odds.success)}</b> : null}
               </button>
             ) : null}

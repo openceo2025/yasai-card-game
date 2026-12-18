@@ -3460,3 +3460,8 @@ body {
   font-family: var(--font-body);
   color: var(--ink);
 }
+
+/* Placement choices read as actions, not just a green outline. The finger/cursor is the drop point. */
+.bed-preview { color: #315a3a; font-weight: 800; }
+.bed.is-target .bed-actions button:disabled, .bed.is-dim .bed-actions button:disabled { pointer-events: none; opacity: .55; }
+.game-screen .bed.is-hover.is-target { outline: 3px solid #315a3a; outline-offset: -3px; }

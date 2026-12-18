@@ -1,5 +1,5 @@
 import { formatMonthRanges, QUALITIES, type Card, type CardDef } from "@engine/cards";
-import type { CSSProperties, PointerEvent } from "react";
+import type { CSSProperties, MouseEvent, PointerEvent } from "react";
 import { Icon } from "../art/Icon";
 import { CardArt, CardBack } from "../art/scenery";
 import { cropNotes, familyNotes, thingNotes } from "../content/cardInfo";
@@ -20,7 +20,7 @@ export function HandCard({
   playable: boolean;
   message: string;
   selected: boolean;
-  onSelect: () => void;
+  onSelect: (event: MouseEvent<HTMLButtonElement>) => void;
   onPointerDown?: (event: PointerEvent<HTMLButtonElement>) => void;
   style?: CSSProperties;
 }) {
