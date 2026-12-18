@@ -22,7 +22,7 @@ const PHRASES = [
   [5, -1, 4, 5, 7, -1, 5, -1, 4, -1, 2, 4, 5, -1, -1, -1, 3, -1, 2, 1, 2, -1, 4, -1, 3, -1, 1, 2, 0, -1, -1, -1],
 ];
 
-let enabled = true;
+let enabled = false;
 let playing = false;
 let timer: number | undefined;
 let master: GainNode | undefined;

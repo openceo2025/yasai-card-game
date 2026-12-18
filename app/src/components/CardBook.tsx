@@ -2,6 +2,7 @@ import { cardDefs, cardDefsForLevel, harvestDefsForLevel, isPlantCard, LEVELS, t
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../art/Icon";
 import { CardArt } from "../art/scenery";
+import { feedback } from "../lib/feedback";
 import type { Profile } from "../lib/persistence";
 import { typeLabel } from "../lib/view";
 import { CardFace } from "./Cards";
@@ -22,9 +23,10 @@ const tabOf = (card: CardDef): Tab => tabs.find((tab) => tab.match(card))!.key;
 const qualityClass = { 秀: "best", 優: "great", 良: "good" } as const;
 
 /** Every card in the game, grouped by kind, with the levels it appears in and what you have harvested. */
-export function CardBookSheet({ profile, onClose, month }: { profile: Profile; onClose: () => void; month?: number }) {
+export function CardBookSheet({ profile, onClose, month, backLabel }: { profile: Profile; onClose: () => void; month?: number; backLabel?: string }) {
   const [tab, setTab] = useState<Tab>("crop");
   const [detailIndex, setDetailIndex] = useState<number>();
+  const [returnCard, setReturnCard] = useState<string>();
   const detail = detailIndex === undefined ? undefined : bookOrder[detailIndex];
   const swipe = useRef<{ x: number; y: number } | undefined>(undefined);
   const [slide, setSlide] = useState<"left" | "right">();
@@ -58,12 +60,15 @@ export function CardBookSheet({ profile, onClose, month }: { profile: Profile; o
 
   if (detail && detailIndex !== undefined) {
     const category = tabs.find((item) => item.key === tabOf(detail))!.label;
+    const closeDetail = () => {
+      feedback.menu("back");
+      const matching = detail.type === "harvest" ? bookOrder.find((card) => isPlantCard(card) && card.crop === detail.crop) : detail;
+      setReturnCard(matching?.id);
+      setDetailIndex(undefined);
+    };
     return (
-      <Sheet title="カード図鑑" onClose={onClose} className="detail-sheet">
+      <Sheet key="detail" title="カード図鑑" menuSurface backLabel="カード一覧にもどる" onClose={closeDetail} className="detail-sheet">
         <div className="book-nav">
-          <button type="button" className="btn btn-ghost btn-small" onClick={() => setDetailIndex(undefined)}>
-            <Icon name="back" size={16} /> 一覧へ
-          </button>
           <span className="book-count">
             {category}・{detailIndex + 1} / {bookOrder.length}
           </span>
@@ -110,7 +115,8 @@ export function CardBookSheet({ profile, onClose, month }: { profile: Profile; o
   const current = tabs.find((item) => item.key === tab)!;
   const list = cardDefs.filter(current.match).filter((card) => card.type !== "harvest");
   return (
-    <Sheet title="カード図鑑" onClose={onClose} className="guide-sheet">
+    <Sheet key="book-index" title="カード図鑑" menuSurface backLabel={backLabel} onClose={onClose}
+      focusFirst={returnCard ? `[data-book-card="${returnCard}"]` : undefined} className="guide-sheet">
       <p className="sheet-lead">
         野菜は「種・苗カード」と「収穫カード」のペア。収穫した野菜：<b>{[...harvestedKinds].filter((kind) => cropKinds.has(kind)).length}</b> / {cropKinds.size}種類。タップで育て方や効果が読めるよ。
       </p>
@@ -132,7 +138,8 @@ export function CardBookSheet({ profile, onClose, month }: { profile: Profile; o
               key={card.id}
               type="button"
               className={`book-card type-${card.type}${pair ? " book-pair" : ""}`}
-              onClick={() => setDetailIndex(bookOrder.indexOf(card))}
+              data-book-card={card.id}
+              onClick={() => { feedback.menu(); setSlide(undefined); setDetailIndex(bookOrder.indexOf(card)); }}
               aria-label={pair ? `${name}（${card.name}と${name}の収穫のペア）` : card.name}
             >
               <span className="hc-top">

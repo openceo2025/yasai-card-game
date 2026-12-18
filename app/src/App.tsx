@@ -7,23 +7,26 @@ import { CardBookSheet } from "./components/CardBook";
 import { GuideOverlay } from "./components/GuideOverlay";
 import { HarvestOverlay } from "./components/HarvestOverlay";
 import { MonthOverlay } from "./components/MonthOverlay";
-import { HarvestSheet, LogSheet, MenuSheet, SettingsSheet } from "./components/Panels";
+import { HarvestSheet, LogSheet, MenuSheet, SettingsSheet, type MenuDestination } from "./components/Panels";
 import { LevelSheet, RankingSheet } from "./components/Ranking";
 import { ConfirmDialog } from "./components/Sheet";
 import { DiscardSheet } from "./components/DiscardSheet";
 import { TraySheet } from "./components/TraySheet";
 import { WitherOverlay } from "./components/WitherOverlay";
 import { configureFeedback, feedback } from "./lib/feedback";
+import { useMenuPress } from "./lib/menuPress";
 import { music } from "./lib/music";
-import { clearGame, loadGame, loadProfile, nameRecord, persistGame, recordFinishedGame, recordHarvest, resetRecords, saveProfile, type Profile } from "./lib/persistence";
+import { clearGame, isParkedGame, loadGame, loadProfile, nameRecord, persistGame, recordFinishedGame, recordHarvest, resetRecords, saveProfile, type Profile } from "./lib/persistence";
 import { connectRanking } from "./lib/ranking";
 import { appReducer, initialAppState, type AppState } from "./lib/store";
 import { GameScreen } from "./screens/GameScreen";
 import { ResultScreen } from "./screens/ResultScreen";
 import { TitleScreen } from "./screens/TitleScreen";
 
-type Panel = "menu" | "log" | "harvests" | "tray" | "cardBook" | "settings" | "ranking" | "level" | undefined;
-type Confirm = "toTitle" | "restart" | "reset" | undefined;
+type Panel = MenuDestination | "menu" | "welcome" | "tray" | "level";
+type Navigation = { name: Panel; fromMenu?: MenuDestination; focusItem?: MenuDestination };
+type Confirm = "restart" | "reset" | { newLevel: Level } | undefined;
+const backToPause = "畑のメニューにもどる";
 
 function randomSeed(): number {
   return globalThis.crypto.getRandomValues(new Uint32Array(1))[0];
@@ -32,15 +35,19 @@ function randomSeed(): number {
 /** A game interrupted by a reload (the browser closing the tab, etc.) quietly carries on. */
 function initialState(): AppState {
   const saved = loadGame();
-  return saved ? appReducer(initialAppState, { type: "resume", game: saved.state, log: saved.log }) : initialAppState;
+  if (!saved) return initialAppState;
+  const resumed = appReducer(initialAppState, { type: "resume", game: saved.state, log: saved.log });
+  return isParkedGame(saved.state.gameId) ? appReducer(resumed, { type: "toTitle" }) : resumed;
 }
 
 export default function App() {
+  const frame = useRef<HTMLDivElement>(null);
+  useMenuPress(frame);
   const [state, dispatch] = useReducer(appReducer, undefined, initialState);
   const [profile, setProfile] = useState<Profile>(loadProfile);
-  const [panel, setPanel] = useState<Panel>();
+  const [nav, setNav] = useState<Navigation>();
+  const panel = nav?.name;
   const [confirm, setConfirm] = useState<Confirm>();
-  const [guide, setGuide] = useState<{ firstTime: boolean }>();
   const [newBest, setNewBest] = useState(false);
   const recordedHarvests = useRef(state.game?.harvests.length ?? 0);
   const [skippedGames, setSkippedGames] = useState<string[]>([]);
@@ -68,12 +75,12 @@ export default function App() {
     };
   }, [profile.settings.music]);
 
-  // Autosave the running game; a finished game is cleared.
+  // The field can be parked at the title. Finishing is the only path that clears the save.
   useEffect(() => {
     const game = state.game;
     if (!game) return;
-    if (game.gameOver || state.screen === "title") clearGame();
-    else persistGame(game, state.log);
+    if (game.gameOver) clearGame();
+    else persistGame(game, state.log, state.screen === "title");
   }, [state.game, state.log, state.screen]);
 
   // Fill the card book's harvest marks as harvests happen.
@@ -108,20 +115,58 @@ export default function App() {
     void connectRanking().then((service) => service?.submit(finished.level, score, name).catch(() => undefined));
   };
 
+  const openPanel = (name: Panel, fromMenu?: MenuDestination) => {
+    feedback.menu();
+    setNav({ name, fromMenu });
+  };
+  const closePanel = () => {
+    feedback.menu("back");
+    setNav(nav?.fromMenu ? { name: "menu", focusItem: nav.fromMenu } : undefined);
+  };
+  const savedField = state.screen === "title" && state.game && !state.game.gameOver ? state.game : undefined;
+  const resume = () => {
+    if (!savedField) return;
+    feedback.menu();
+    dispatch({ type: "resume", game: savedField, log: state.log });
+  };
+  const park = () => {
+    feedback.menu("back");
+    setNav(undefined);
+    dispatch({ type: "toTitle" });
+  };
   const startGame = (level: Level) => {
-    feedback.select();
+    feedback.menu();
     setNewBest(false);
     recordedHarvests.current = 0;
-    clearGame();
     dispatch({ type: "newGame", seed: randomSeed(), level });
-    setPanel(undefined);
+    setNav(profile.guideSeen ? undefined : { name: "welcome" });
     updateProfile((current) => ({ ...current, lastLevel: level }));
-    if (!profile.guideSeen) setGuide({ firstTime: true });
   };
-
+  const pickLevel = (level: Level) => {
+    if (!savedField) startGame(level);
+    else {
+      feedback.menu();
+      setConfirm({ newLevel: level });
+    }
+  };
   const closeGuide = () => {
-    setGuide(undefined);
+    closePanel();
     if (!profile.guideSeen) updateProfile((current) => ({ ...current, guideSeen: true }));
+  };
+  const navigateBack = nav?.fromMenu ? backToPause : undefined;
+  const changeSettings = (settings: Profile["settings"]) => {
+    configureFeedback(settings);
+    if (settings.menuSound && !profile.settings.menuSound) feedback.menu();
+    if (settings.music && !profile.settings.music) {
+      music.setEnabled(true);
+      music.start();
+    }
+    if (!settings.music && profile.settings.music) music.setEnabled(false);
+    updateProfile((current) => ({ ...current, settings }));
+  };
+  const cancelConfirm = () => {
+    feedback.menu("back");
+    setConfirm(undefined);
   };
 
   const overlay = state.overlays[0];
@@ -134,18 +179,17 @@ export default function App() {
       <div className="shell-scene" aria-hidden="true">
         <Landscape season="spring" detailed={false} />
       </div>
-      <div className="app-frame">
+      <div className="app-frame" ref={frame}>
         {state.screen === "title" || !state.game ? (
           <TitleScreen
             profile={profile}
-            onPlay={() => {
-              feedback.tap();
-              setPanel("level");
-            }}
-            onCardBook={() => setPanel("cardBook")}
-            onGuide={() => setGuide({ firstTime: false })}
-            onRanking={() => setPanel("ranking")}
-            onSettings={() => setPanel("settings")}
+            savedField={savedField ? { level: savedField.level, year: savedField.year, month: savedField.month, score: scoreGame(savedField) } : undefined}
+            onPlay={() => openPanel("level")}
+            onResume={resume}
+            onCardBook={() => openPanel("cardBook")}
+            onGuide={() => openPanel("guide")}
+            onRanking={() => openPanel("ranking")}
+            onSettings={() => openPanel("settings")}
           />
         ) : state.screen === "result" ? (
           <ResultScreen
@@ -153,8 +197,8 @@ export default function App() {
             newBest={newBest}
             bestScore={profile.best[state.game.level]}
             onRetry={() => startGame(state.game!.level)}
-            onRanking={() => setPanel("ranking")}
-            onTitle={() => dispatch({ type: "toTitle" })}
+            onRanking={() => openPanel("ranking")}
+            onTitle={park}
             registration={registration}
             previousName={profile.lastName}
             onRegister={register}
@@ -169,37 +213,26 @@ export default function App() {
             onSelect={(cardId) => dispatch({ type: "select", cardId })}
             onPlay={(move) => dispatch({ type: "play", move })}
             onEndMonth={() => dispatch({ type: "endMonth" })}
-            onOpenMenu={() => {
-              feedback.tap();
-              setPanel("menu");
-            }}
-            onOpenHarvests={() => setPanel("harvests")}
-            onOpenTray={() => setPanel("tray")}
+            onOpenMenu={() => openPanel("menu")}
+            onOpenHarvests={() => openPanel("harvests")}
+            onOpenTray={() => openPanel("tray")}
           />
         )}
 
         {overlay?.kind === "harvest" ? <HarvestOverlay key={overlay.id} data={overlay} onDone={dismiss} /> : null}
         {overlay?.kind === "wither" ? <WitherOverlay key={overlay.id} data={overlay} onDone={dismiss} /> : null}
         {overlay?.kind === "month" ? <MonthOverlay key={overlay.id} data={overlay} onDone={dismiss} /> : null}
-        {guide ? <GuideOverlay firstTime={guide.firstTime} onClose={closeGuide} /> : null}
+        {panel === "guide" || panel === "welcome" ? (
+          <GuideOverlay firstTime={panel === "welcome"} onClose={closeGuide} backLabel={navigateBack} />
+        ) : null}
 
         {panel === "menu" && state.game ? (
-          <MenuSheet
-            onClose={() => setPanel(undefined)}
-            items={[
-              { icon: "help", label: "遊び方", sub: "ルールをおさらい", onClick: () => (setPanel(undefined), setGuide({ firstTime: false })) },
-              { icon: "basket", label: "収穫箱", sub: `${state.game.harvests.length}回収穫・${scoreGame(state.game)}点`, onClick: () => setPanel("harvests") },
-              { icon: "cards", label: "カード図鑑", sub: "すべてのカードの育て方と効果", onClick: () => setPanel("cardBook") },
-              { icon: "trophy", label: "ランキング", sub: "みんなのハイスコアとじぶんの記録", onClick: () => setPanel("ranking") },
-              { icon: "log", label: "畑の日記", sub: "これまでのできごと", onClick: () => setPanel("log") },
-              { icon: "gear", label: "せってい", sub: "BGM・効果音・振動", onClick: () => setPanel("settings") },
-              { icon: "restart", label: "最初からやり直す", sub: "同じむずかしさで新しい畑", onClick: () => setConfirm("restart") },
-              { icon: "home", label: "タイトルへ", sub: "この畑はおしまいになります", tone: "danger", onClick: () => setConfirm("toTitle") },
-            ]}
-          />
+          <MenuSheet game={state.game} onClose={closePanel} focusItem={nav?.focusItem}
+            onNavigate={(next) => openPanel(next, next)} onPark={park}
+            onRestart={() => { feedback.menu(); setConfirm("restart"); }} />
         ) : null}
         {panel === "tray" && state.game && state.screen === "game" ? (
-          <TraySheet game={state.game} onTake={(plotIndex) => dispatch({ type: "play", move: { kind: "take", plotIndex } })} onClose={() => setPanel(undefined)} />
+          <TraySheet game={state.game} onTake={(plotIndex) => dispatch({ type: "play", move: { kind: "take", plotIndex } })} onClose={closePanel} />
         ) : null}
         {state.discardPrompt && state.game && state.screen === "game" ? (
           <DiscardSheet
@@ -209,24 +242,14 @@ export default function App() {
             onClose={() => dispatch({ type: "closeDiscard" })}
           />
         ) : null}
-        {panel === "log" ? <LogSheet log={state.log} onClose={() => setPanel(undefined)} /> : null}
-        {panel === "harvests" && state.game ? <HarvestSheet harvests={state.game.harvests} years={state.game.years} onClose={() => setPanel(undefined)} /> : null}
-        {panel === "cardBook" ? <CardBookSheet profile={profile} month={state.screen === "game" ? state.game?.month : undefined} onClose={() => setPanel(undefined)} /> : null}
-        {panel === "ranking" ? <RankingSheet profile={profile} initialLevel={rankingLevel} onClose={() => setPanel(undefined)} /> : null}
-        {panel === "level" ? <LevelSheet profile={profile} onPick={startGame} onClose={() => setPanel(undefined)} /> : null}
+        {panel === "log" ? <LogSheet log={state.log} onClose={closePanel} backLabel={navigateBack} /> : null}
+        {panel === "harvests" && state.game ? <HarvestSheet harvests={state.game.harvests} years={state.game.years} onClose={closePanel} backLabel={navigateBack} /> : null}
+        {panel === "cardBook" ? <CardBookSheet profile={profile} month={state.screen === "game" ? state.game?.month : undefined} onClose={closePanel} backLabel={navigateBack} /> : null}
+        {panel === "ranking" ? <RankingSheet profile={profile} initialLevel={rankingLevel} onClose={closePanel} backLabel={navigateBack} /> : null}
+        {panel === "level" ? <LevelSheet profile={profile} onPick={pickLevel} onClose={closePanel} /> : null}
         {panel === "settings" ? (
-          <SettingsSheet
-            profile={profile}
-            onClose={() => setPanel(undefined)}
-            onChange={(settings) => {
-              if (settings.music && !profile.settings.music) {
-                music.setEnabled(true);
-                music.start();
-              }
-              updateProfile((current) => ({ ...current, settings }));
-            }}
-            onReset={() => setConfirm("reset")}
-          />
+          <SettingsSheet profile={profile} onClose={closePanel} backLabel={navigateBack} onChange={changeSettings}
+            onReset={() => { feedback.menu(); setConfirm("reset"); }} />
         ) : null}
 
         {confirm === "restart" && state.game ? (
@@ -235,25 +258,24 @@ export default function App() {
             body={<p>いまの畑（{state.game.month}月）はおしまいにして、同じむずかしさで新しい畑をはじめます。</p>}
             confirmLabel="やり直す"
             tone="danger"
-            onCancel={() => setConfirm(undefined)}
+            onCancel={cancelConfirm}
             onConfirm={() => {
               setConfirm(undefined);
               startGame(state.game!.level);
             }}
           />
         ) : null}
-        {confirm === "toTitle" && state.game ? (
+        {typeof confirm === "object" && savedField ? (
           <ConfirmDialog
-            title="タイトルへもどる？"
-            body={<p>いまの畑（{state.game.month}月）はおしまいになり、続きからは遊べません。</p>}
-            confirmLabel="もどる"
+            title="新しい畑をはじめる？"
+            body={<p>いまの畑（{savedField.year}年目 {savedField.month}月）は、新しい畑で上書きされます。</p>}
+            confirmLabel="はじめる"
+            cancelLabel="畑を残す"
             tone="danger"
-            onCancel={() => setConfirm(undefined)}
+            onCancel={cancelConfirm}
             onConfirm={() => {
               setConfirm(undefined);
-              setPanel(undefined);
-              clearGame();
-              dispatch({ type: "toTitle" });
+              startGame(confirm.newLevel);
             }}
           />
         ) : null}
@@ -263,7 +285,7 @@ export default function App() {
             body={<p>この端末の自己ベスト・記録・カード図鑑の収穫マークを消します。みんなのランキングは消えません。</p>}
             confirmLabel="リセット"
             tone="danger"
-            onCancel={() => setConfirm(undefined)}
+            onCancel={cancelConfirm}
             onConfirm={() => {
               setConfirm(undefined);
               updateProfile(resetRecords);

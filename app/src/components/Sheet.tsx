@@ -1,39 +1,40 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useId, useRef, type ReactNode } from "react";
 import { Icon } from "../art/Icon";
+import { useModal } from "../lib/modal";
 
-/** Bottom sheet on phones, centered panel on wide screens. Closes with Escape or the backdrop. */
-export function Sheet({ title, onClose, children, className = "", footer }: { title: string; onClose: () => void; children: ReactNode; className?: string; footer?: ReactNode }) {
+/** Bottom sheets on phones; navigation sheets read like centered seed packets on desktop. */
+export function Sheet({
+  title, onClose, children, className = "", footer, backLabel, menuSurface = false, focusFirst, restoreFocus,
+}: {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+  className?: string;
+  footer?: ReactNode;
+  backLabel?: string;
+  menuSurface?: boolean;
+  focusFirst?: string;
+  restoreFocus?: string;
+}) {
   const panel = useRef<HTMLDivElement>(null);
-  const closeRef = useRef(onClose);
-  closeRef.current = onClose;
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
-    panel.current?.focus({ preventScroll: true });
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") closeRef.current();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      previous?.focus?.({ preventScroll: true });
-    };
-  }, []);
+  const titleId = useId();
+  useModal(panel, onClose, { initial: focusFirst, restore: restoreFocus });
   return (
     <div className="sheet-layer" role="presentation" onClick={onClose}>
       <div
-        className={`sheet ${className}`}
+        className={`sheet ${className}${menuSurface ? " menu-surface" : ""}`}
         role="dialog"
         aria-modal="true"
-        aria-label={title}
+        aria-labelledby={titleId}
         tabIndex={-1}
         ref={panel}
         onClick={(event) => event.stopPropagation()}
       >
         <div className="sheet-grip" aria-hidden="true" />
-        <header className="sheet-head">
-          <h2>{title}</h2>
-          <button type="button" className="icon-button" onClick={onClose} aria-label="閉じる">
-            <Icon name="close" />
+        <header className={`sheet-head${backLabel ? " has-back" : ""}`}>
+          <h2 id={titleId}>{title}</h2>
+          <button type="button" className="icon-button menu-control" onClick={onClose} aria-label={backLabel ?? "閉じる"}>
+            <Icon name={backLabel ? "back" : "close"} />
           </button>
         </header>
         <div className="sheet-body">{children}</div>
@@ -49,7 +50,7 @@ export function ConfirmDialog({
   confirmLabel,
   cancelLabel = "やめる",
   tone = "primary",
-  preferCancel = false,
+  preferCancel = tone === "danger",
   onConfirm,
   onCancel,
 }: {
@@ -62,28 +63,19 @@ export function ConfirmDialog({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
-  const confirmRef = useRef<HTMLButtonElement>(null);
-  const cancelButton = useRef<HTMLButtonElement>(null);
-  const cancelRef = useRef(onCancel);
-  cancelRef.current = onCancel;
-  useEffect(() => {
-    (preferCancel ? cancelButton : confirmRef).current?.focus({ preventScroll: true });
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") cancelRef.current();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [preferCancel]);
+  const node = useRef<HTMLDivElement>(null);
+  const titleId = useId(), descId = useId();
+  useModal(node, onCancel, { initial: preferCancel ? ".btn-ghost" : ".dialog-apply" });
   return (
     <div className="dialog-layer" role="presentation" onClick={onCancel}>
-      <div className="dialog paper" role="alertdialog" aria-modal="true" aria-label={title} onClick={(event) => event.stopPropagation()}>
-        <h2>{title}</h2>
-        <div className="dialog-body">{body}</div>
+      <div className="dialog paper" role="alertdialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={descId} tabIndex={-1} ref={node} onClick={(event) => event.stopPropagation()}>
+        <h2 id={titleId}>{title}</h2>
+        <div className="dialog-body" id={descId}>{body}</div>
         <div className="dialog-actions">
-          <button type="button" ref={cancelButton} className="btn btn-ghost" onClick={onCancel}>
+          <button type="button" className="btn btn-ghost menu-control" onClick={onCancel}>
             {cancelLabel}
           </button>
-          <button type="button" ref={confirmRef} className={`btn ${tone === "danger" ? "btn-danger" : "btn-primary"}`} onClick={onConfirm}>
+          <button type="button" className={`btn dialog-apply menu-control ${tone === "danger" ? "btn-danger" : "btn-primary"}`} onClick={onConfirm}>
             {confirmLabel}
           </button>
         </div>

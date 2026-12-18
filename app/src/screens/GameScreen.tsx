@@ -171,9 +171,11 @@ export function GameScreen({ game, selectedCardId, flash, notice, onSelect, onPl
     };
     const lost = (event: PointerEvent) => { if (event.pointerId === pending.current?.pointerId) cancel(); };
     const escape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || document.querySelector('[aria-modal="true"]')) return;
+      if (event.key !== "Escape" || event.repeat || event.defaultPrevented || document.querySelector('[aria-modal="true"]')) return;
+      const wasDragging = Boolean(pending.current);
       cancel();
       if (selectedCardId) onSelect(undefined);
+      else if (!wasDragging) onOpenMenu();
     };
     window.addEventListener("pointermove", move, { passive: false });
     window.addEventListener("pointerup", up);
@@ -187,7 +189,7 @@ export function GameScreen({ game, selectedCardId, flash, notice, onSelect, onPl
       window.removeEventListener("blur", cancel);
       window.removeEventListener("keydown", escape);
     };
-  }, [game, selectedCardId, onPlay, onSelect]);
+  }, [game, selectedCardId, onPlay, onSelect, onOpenMenu]);
 
   const requestEndMonth = () => {
     feedback.tap();
@@ -219,7 +221,7 @@ export function GameScreen({ game, selectedCardId, flash, notice, onSelect, onPl
           </span>
           <small>{rank.nextName ? `${rank.nextName}まであと${rank.toNext}点` : "最高の称号！"}</small>
         </button>
-        <button type="button" className="icon-button menu-button" onClick={onOpenMenu} aria-label="メニュー">
+        <button type="button" className="icon-button menu-button menu-control" onClick={onOpenMenu} aria-label="メニュー" aria-haspopup="dialog">
           <Icon name="menu" size={22} />
         </button>
       </header>

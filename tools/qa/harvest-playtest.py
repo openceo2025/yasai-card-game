@@ -50,7 +50,7 @@ def exercise(pw, mobile, legacy=False):
             if visible(".month-overlay"): click(".month-overlay button")
             elif visible(".wither-overlay"): click(".wither-overlay button")
             else: break
-    click(".big-button.primary"); click(".lv-easy.level-card"); click(".guide-actions .btn-ghost")
+    click(".big-button.primary"); click(".lv-easy.level-card"); click(".guide-actions .btn-ghost" if legacy else ".guide-actions .guide-primary")
     assert state()["month"] == 1
     finish_month()
     assert state()["month"] == 2
@@ -123,6 +123,8 @@ def exercise(pw, mobile, legacy=False):
     saved_score=state()["harvests"][0]["points"]
     for _ in range(8): finish_month()
     assert visible(".result-screen") and int(S(".score-value b").inner_text())==saved_score
+    click(".result-actions .big-button.green")
+    assert "畑をはじめる" in S(".title-play").inner_text() and state() is None
     assert pg.evaluate("document.documentElement.scrollWidth<=innerWidth"), "Horizontal page overflow"
     assert pg.evaluate("""['yasai-app.profile.v2','yasai-app.save.v5'].every(k=>localStorage.getItem(k)==='do-not-touch')""")
     assert not failures and not network, (failures,network)

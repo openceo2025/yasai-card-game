@@ -1,43 +1,87 @@
 import { LEVELS, type Quality } from "@engine/cards";
-import type { HarvestRecord } from "@engine/engine";
+import { scoreGame, type GameState, type HarvestRecord } from "@engine/engine";
 import { CropIcon } from "../art/crops";
 import { Icon, type IconName } from "../art/Icon";
+import { seasonLabel, seasonOf } from "../art/scenery";
 import type { Profile } from "../lib/persistence";
 import { whenLabel } from "../lib/view";
 import { Sheet } from "./Sheet";
 
+export type MenuDestination = "guide" | "harvests" | "cardBook" | "ranking" | "log" | "settings";
+type PauseCommand = MenuDestination | "restart" | "title";
+
+const pauseGroups: { name: string; items: { id: PauseCommand; icon: IconName; label: string; sub?: string; danger?: boolean }[] }[] = [
+  { name: "この畑", items: [
+    { id: "harvests", icon: "basket", label: "収穫箱" },
+    { id: "log", icon: "log", label: "畑の日記" },
+  ] },
+  { name: "道具箱", items: [
+    { id: "cardBook", icon: "cards", label: "カード図鑑" },
+    { id: "guide", icon: "help", label: "遊び方" },
+    { id: "ranking", icon: "trophy", label: "きろく" },
+    { id: "settings", icon: "gear", label: "せってい" },
+  ] },
+  { name: "畑を離れる", items: [
+    { id: "title", icon: "home", label: "畑を残してタイトルへ", sub: "つづきから遊べます" },
+    { id: "restart", icon: "restart", label: "最初からやり直す", sub: "いまの畑を手放す", danger: true },
+  ] },
+];
+
 export function MenuSheet({
-  onClose,
-  items,
+  game, onClose, onNavigate, onPark, onRestart, focusItem,
 }: {
+  game: GameState;
   onClose: () => void;
-  items: { icon: IconName; label: string; sub?: string; onClick: () => void; tone?: "danger" }[];
+  onNavigate: (item: MenuDestination) => void;
+  onPark: () => void;
+  onRestart: () => void;
+  focusItem?: MenuDestination;
 }) {
+  const season = seasonOf(game.month);
   return (
-    <Sheet title="メニュー" onClose={onClose} className="menu-sheet">
-      <ul className="menu-list">
-        {items.map((item) => (
-          <li key={item.label}>
-            <button type="button" className={`menu-item${item.tone === "danger" ? " danger" : ""}`} onClick={item.onClick}>
-              <span className="menu-icon">
-                <Icon name={item.icon} />
-              </span>
-              <span className="menu-text">
-                <strong>{item.label}</strong>
-                {item.sub ? <small>{item.sub}</small> : null}
-              </span>
-              <Icon name="next" size={16} className="menu-chevron" />
-            </button>
-          </li>
-        ))}
-      </ul>
+    <Sheet
+      title="畑のメニュー"
+      onClose={onClose}
+      className="menu-sheet"
+      menuSurface
+      focusFirst={focusItem ? `[data-pause-item="${focusItem}"]` : ".pause-resume"}
+      restoreFocus=".menu-button, [data-title-action=play]"
+      footer={<button type="button" className="btn btn-primary btn-wide menu-control pause-resume" onClick={onClose}>
+        <Icon name="play" size={19} filled /> 畑にもどる
+      </button>}
+    >
+      <div className={`pause-ticket season-${season}`}>
+        <span className="pause-date"><small>{seasonLabel[season]}</small><b>{game.month}<em>月</em></b></span>
+        <div className="pause-ticket-caption">
+          <strong>{LEVELS[game.level].name}の畑</strong>
+          <span>{game.year}年目 ／ {game.harvests.length}回収穫</span>
+        </div>
+        <strong className="pause-score">{scoreGame(game)}<small>点</small></strong>
+      </div>
+      {pauseGroups.map(({ name, items }) => (
+        <section className="pause-section" key={name} aria-label={name}>
+          <h3>{name}</h3>
+          <ul className={`menu-list${items.some((item) => item.sub) ? " menu-wide-list" : ""}`}>
+            {items.map(({ id, icon, label, sub, danger }) => (
+              <li key={id}>
+                <button type="button" className={`menu-item menu-control${danger ? " danger" : ""}`} data-pause-item={id}
+                  onClick={() => id === "title" ? onPark() : id === "restart" ? onRestart() : onNavigate(id)}>
+                  <span className="menu-icon"><Icon name={icon} size={19} /></span>
+                  <span className="menu-text"><strong>{label}</strong>{sub ? <small>{sub}</small> : null}</span>
+                  {sub ? <Icon name="next" size={16} className="menu-chevron" /> : null}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
     </Sheet>
   );
 }
 
-export function LogSheet({ log, onClose }: { log: string[]; onClose: () => void }) {
+export function LogSheet({ log, onClose, backLabel }: { log: string[]; onClose: () => void; backLabel?: string }) {
   return (
-    <Sheet title="畑の日記" onClose={onClose}>
+    <Sheet title="畑の日記" onClose={onClose} menuSurface backLabel={backLabel}>
       <ol className="log-list">
         {log.map((entry, index) => (
           <li key={`${index}-${entry}`}>{entry}</li>
@@ -88,57 +132,53 @@ export function HarvestCrates({ harvests, compact = false, years = 1 }: { harves
   );
 }
 
-export function HarvestSheet({ harvests, years, onClose }: { harvests: HarvestRecord[]; years: number; onClose: () => void }) {
+export function HarvestSheet({ harvests, years, onClose, backLabel }: { harvests: HarvestRecord[]; years: number; onClose: () => void; backLabel?: string }) {
   const total = harvests.reduce((sum, item) => sum + item.points, 0);
   return (
-    <Sheet title={`収穫箱　${total}点`} onClose={onClose}>
+    <Sheet title={`収穫箱　${total}点`} onClose={onClose} menuSurface backLabel={backLabel}>
       <p className="sheet-lead">点数は野菜ごとにちがうよ（収穫カードの表を見てね）。くり返し収穫の野菜は、とれるたびに点が入る。</p>
       <HarvestCrates harvests={harvests} years={years} />
     </Sheet>
   );
 }
 
-export function SettingsSheet({ profile, onChange, onClose, onReset }: { profile: Profile; onChange: (settings: Profile["settings"]) => void; onClose: () => void; onReset: () => void }) {
-  const toggle = (key: keyof Profile["settings"]) => onChange({ ...profile.settings, [key]: !profile.settings[key] });
+const settingsOptions = [
+  { key: "menuSound", title: "メニュー音", note: "ボタンを押したときの小さな音", icon: "sound" },
+  { key: "sound", title: "畑の効果音", note: "カード・サイコロ・収穫の音", icon: "deck" },
+  { key: "music", title: "BGM", note: "畑のテーマ曲", icon: "sound" },
+  { key: "haptics", title: "振動", note: "対応端末の収穫などで振動", icon: "vibrate" },
+] as const satisfies readonly { key: keyof Profile["settings"]; title: string; note: string; icon: IconName }[];
+
+export function SettingsSheet({ profile, onChange, onClose, onReset, backLabel }: {
+  profile: Profile; onChange: (settings: Profile["settings"]) => void; onClose: () => void; onReset: () => void; backLabel?: string;
+}) {
   return (
-    <Sheet title="せってい" onClose={onClose}>
-      <div className="settings">
-        <label className="switch-row">
-          <span>
-            <Icon name={profile.settings.sound ? "sound" : "mute"} /> 効果音
-          </span>
-          <input type="checkbox" role="switch" checked={profile.settings.sound} onChange={() => toggle("sound")} />
-          <span className="switch" aria-hidden="true" />
-        </label>
-        <label className="switch-row">
-          <span>
-            <Icon name={profile.settings.music ? "sound" : "mute"} /> BGM
-          </span>
-          <input type="checkbox" role="switch" checked={profile.settings.music} onChange={() => toggle("music")} />
-          <span className="switch" aria-hidden="true" />
-        </label>
-        <label className="switch-row">
-          <span>
-            <Icon name="vibrate" /> 振動（対応端末のみ）
-          </span>
-          <input type="checkbox" role="switch" checked={profile.settings.haptics} onChange={() => toggle("haptics")} />
-          <span className="switch" aria-hidden="true" />
-        </label>
-        <div className="stats-row">
-          <span>遊んだ回数</span>
-          <b>{profile.plays}回</b>
-        </div>
-        {(["easy", "normal", "hard"] as const).map((level) => (
-          <div className="stats-row" key={level}>
-            <span>自己ベスト（{LEVELS[level].name}）</span>
-            <b>{profile.best[level]}点</b>
-          </div>
+    <Sheet title="せってい" onClose={onClose} className="settings-sheet" menuSurface backLabel={backLabel}>
+      <section className="settings" aria-label="音と振動">
+        {settingsOptions.map(({ key, title, note, icon }) => (
+          <label className="switch-row" key={key}>
+            <span className="switch-caption">
+              <Icon name={key === "menuSound" && !profile.settings[key] ? "mute" : icon} size={20} />
+              <span><strong>{title}</strong><small>{note}</small></span>
+            </span>
+            <input type="checkbox" aria-label={title} role="switch" checked={profile.settings[key]}
+              onChange={() => onChange({ ...profile.settings, [key]: !profile.settings[key] })} />
+            <span className="switch" aria-hidden="true" />
+            <span className="switch-state" aria-hidden="true">{profile.settings[key] ? "オン" : "オフ"}</span>
+          </label>
         ))}
-        <button type="button" className="btn btn-ghost danger-text" onClick={onReset}>
-          この端末の記録をリセット
-        </button>
-        <p className="fine-print">進行状況と記録は、この端末のブラウザにだけ保存されます。</p>
-      </div>
+      </section>
+      <details className="settings-records">
+        <summary className="menu-control"><Icon name="trophy" size={18} /> この端末の記録 <Icon name="next" size={16} /></summary>
+        <div className="settings-record-body">
+          <div className="stats-row"><span>遊んだ回数</span><b>{profile.plays}回</b></div>
+          {(["easy", "normal", "hard"] as const).map((level) => (
+            <div className="stats-row" key={level}><span>自己ベスト（{LEVELS[level].name}）</span><b>{profile.best[level]}点</b></div>
+          ))}
+          <button type="button" className="btn btn-ghost menu-control danger-text" onClick={onReset}>この端末の記録をリセット</button>
+          <p className="fine-print">リセットしても、いま遊んでいる畑は残ります。</p>
+        </div>
+      </details>
     </Sheet>
   );
 }

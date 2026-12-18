@@ -3,12 +3,14 @@
  * ships no audio files and works offline. The context is created lazily on the first user gesture.
  */
 let context: AudioContext | undefined;
-let soundOn = true;
-let hapticsOn = true;
+let soundOn = false;
+let hapticsOn = false;
+let menuSoundOn = false;
 
-export function configureFeedback(options: { sound: boolean; haptics: boolean }): void {
+export function configureFeedback(options: { sound: boolean; haptics: boolean; menuSound: boolean }): void {
   soundOn = options.sound;
   hapticsOn = options.haptics;
+  menuSoundOn = options.menuSound;
 }
 
 /** The one AudioContext shared by sound effects and background music. */
@@ -28,8 +30,8 @@ function audio(): AudioContext | undefined {
   return soundOn ? sharedAudioContext() : undefined;
 }
 
-function tone(freq: number, start: number, duration: number, options: { type?: OscillatorType; gain?: number; slideTo?: number } = {}): void {
-  const ctx = audio();
+function tone(freq: number, start: number, duration: number, options: { type?: OscillatorType; gain?: number; slideTo?: number } = {}, enabled = soundOn): void {
+  const ctx = enabled ? sharedAudioContext() : undefined;
   if (!ctx) return;
   const t0 = ctx.currentTime + start;
   const osc = ctx.createOscillator();
@@ -77,6 +79,13 @@ function vibrate(pattern: number | number[]): void {
 }
 
 export const feedback = {
+  /** A quiet wooden click, never played just for focus or hover. Menu audio is a separate opt-in. */
+  menu(way: "forward" | "back" = "forward") {
+    if (!menuSoundOn) return;
+    const note = way === "forward" ? 470 : 370;
+    tone(note, 0, 0.045, { type: "triangle", gain: 0.05, slideTo: note * 0.86 }, true);
+    tone(note * 1.47, 0.037, 0.055, { type: "sine", gain: 0.021 }, true);
+  },
   tap() {
     tone(660, 0, 0.06, { type: "triangle", gain: 0.05 });
   },

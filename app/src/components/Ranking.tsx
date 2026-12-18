@@ -29,7 +29,7 @@ export function useRankingService(): RankingService | null | undefined {
   return service;
 }
 
-export function RankingSheet({ profile, initialLevel, onClose }: { profile: Profile; initialLevel: Level; onClose: () => void }) {
+export function RankingSheet({ profile, initialLevel, onClose, backLabel }: { profile: Profile; initialLevel: Level; onClose: () => void; backLabel?: string }) {
   const service = useRankingService();
   const [level, setLevel] = useState<Level>(initialLevel);
   const [mode, setMode] = useState<"all" | "mine">(service === null ? "mine" : "all");
@@ -63,7 +63,7 @@ export function RankingSheet({ profile, initialLevel, onClose }: { profile: Prof
   const mine = remoteRecords?.[level]?.length ? remoteRecords[level] : profile.history[level];
 
   return (
-    <Sheet title="ランキング" onClose={onClose} className="ranking-sheet">
+    <Sheet title={service === null ? "じぶんの記録" : "ランキング"} onClose={onClose} className="ranking-sheet" menuSurface backLabel={backLabel}>
       <p className="fine-print board-note">ルールが新しくなった（v2）ので、ランキングと記録は v2 からはじまります。</p>
       <div className="tabs" role="tablist" aria-label="難易度">
         {levelOrder.map((item) => (
@@ -143,10 +143,11 @@ export function LevelSheet({ profile, onPick, onClose }: { profile: Profile; onP
     hard: { lead: "本気の農家に・3年", points: ["全18種類の野菜", "アブラムシ・長雨・台風などのできごと", "虫よけ資材とてんとう虫で畑を守ろう"] },
   };
   return (
-    <Sheet title="むずかしさを選ぼう" onClose={onClose} className="level-sheet">
+    <Sheet title="畑のむずかしさ" onClose={onClose} className="level-sheet" menuSurface focusFirst={`.level-card.lv-${profile.lastLevel}`}>
+      <p className="sheet-lead level-intro">えらんだ難易度で、新しい畑をはじめます。</p>
       <div className="level-list">
         {levelOrder.map((level) => (
-          <button key={level} type="button" className={`level-card lv-${level}`} onClick={() => onPick(level)}>
+          <button key={level} type="button" className={`level-card menu-control lv-${level}`} onClick={() => onPick(level)}>
             <span className="level-badge">{LEVELS[level].name}</span>
             <span className="level-text">
               <strong>{info[level].lead}</strong>

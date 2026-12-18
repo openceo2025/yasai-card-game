@@ -6,6 +6,7 @@ import { clearSavedGame, loadSavedGame, saveGame, type SavedGame } from "@engine
 /** The production app keeps its own keys so it never collides with the prototype's save. */
 const SAVE_KEY = `${storagePrefix}.save.v${GAME_SCHEMA_VERSION}`;
 /** Rules v2.0 changed the scoring, so v2 keeps its own records. Only settings and the last name carry over from v1. */
+const ENTRY_KEY = `${storagePrefix}.parked-game`;
 const PROFILE_KEY = `${storagePrefix}.profile.v2`;
 const LEGACY_PROFILE_KEY = `${storagePrefix}.profile.v1`;
 
@@ -27,7 +28,7 @@ export type Profile = {
   guideSeen: boolean;
   collection: Record<string, CollectionEntry>;
   recordedGames: string[];
-  settings: { sound: boolean; music: boolean; haptics: boolean };
+  settings: { sound: boolean; music: boolean; haptics: boolean; menuSound: boolean };
 };
 
 function freshProfile(): Profile {
@@ -42,7 +43,7 @@ function freshProfile(): Profile {
     guideSeen: false,
     collection: {},
     recordedGames: [],
-    settings: { sound: true, music: true, haptics: true },
+    settings: { sound: false, music: false, haptics: false, menuSound: false },
   };
 }
 
@@ -61,14 +62,35 @@ export function loadGame(): SavedGame | undefined {
   return saved && !saved.state.gameOver ? saved : undefined;
 }
 
-export function persistGame(state: GameState, log: readonly string[]): void {
+/** Only an intentional return to the title changes where a reload should land. */
+export function isParkedGame(gameId: string): boolean {
+  try {
+    return storage()?.getItem(ENTRY_KEY) === gameId;
+  } catch {
+    return false;
+  }
+}
+
+export function persistGame(state: GameState, log: readonly string[], atTitle = false): void {
   const store = storage();
-  if (store) saveGame(store, state, log, SAVE_KEY);
+  if (!store || !saveGame(store, state, log, SAVE_KEY)) return;
+  try {
+    if (atTitle) store.setItem(ENTRY_KEY, state.gameId);
+    else store.removeItem(ENTRY_KEY);
+  } catch {
+    // If the marker cannot be written, the existing behaviour is to reopen the field.
+  }
 }
 
 export function clearGame(): void {
   const store = storage();
-  if (store) clearSavedGame(store, SAVE_KEY);
+  if (!store) return;
+  clearSavedGame(store, SAVE_KEY);
+  try {
+    store.removeItem(ENTRY_KEY);
+  } catch {
+    // Storage can be unavailable in private browsing.
+  }
 }
 
 export function loadProfile(): Profile {

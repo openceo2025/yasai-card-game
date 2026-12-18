@@ -1,8 +1,9 @@
-import { useState, type ReactNode } from "react";
-import { focusOnMount } from "../lib/focus";
+import { useId, useRef, useState, type ReactNode } from "react";
+import { feedback } from "../lib/feedback";
+import { useModal } from "../lib/modal";
 import { CropIcon } from "../art/crops";
 import { Icon } from "../art/Icon";
-import { CardArt, Mascot } from "../art/scenery";
+import { CardArt } from "../art/scenery";
 import { cardDefs } from "@engine/cards";
 
 const sample = (id: string) => cardDefs.find((card) => card.id === id)!;
@@ -160,44 +161,69 @@ const pages: Page[] = [
   },
 ];
 
-export function GuideOverlay({ onClose, firstTime }: { onClose: () => void; firstTime: boolean }) {
-  const [page, setPage] = useState(0);
+export function GuideOverlay({ onClose, firstTime, backLabel }: { onClose: () => void; firstTime: boolean; backLabel?: string }) {
+  const [page, setPage] = useState(firstTime ? -1 : 0);
+  const panel = useRef<HTMLDivElement>(null);
+  const heading = useId();
+  useModal(panel, onClose, { initial: ".guide-primary", restore: firstTime ? ".menu-button" : undefined });
+  const welcome = page < 0;
   const last = page === pages.length - 1;
   const current = pages[page];
+  const advance = (delta: number) => {
+    const next = page + delta;
+    if (next >= pages.length || next < (firstTime ? -1 : 0)) return;
+    feedback.menu(delta < 0 ? "back" : "forward");
+    setPage(next);
+  };
   return (
-    <div className="overlay guide-overlay" role="dialog" aria-modal="true" aria-label="遊び方">
-      <div className="guide-panel paper">
-        <div className="wood-title">
-          <strong>{firstTime ? "はじめての畑へようこそ" : "遊び方"}</strong>
-          <span>
-            {page + 1} / {pages.length}
-          </span>
-        </div>
-        <div className="guide-page" key={page}>
-          {current.art}
-          <h3>{current.title}</h3>
-          <div className="guide-body">{current.body}</div>
-        </div>
-        <div className="guide-dots" aria-hidden="true">
-          {pages.map((_, index) => (
-            <span key={index} className={index === page ? "on" : ""} />
-          ))}
-        </div>
-        <div className="guide-actions">
-          {page > 0 ? (
-            <button type="button" className="btn btn-ghost" onClick={() => setPage(page - 1)}>
-              もどる
-            </button>
+    <div className="overlay guide-overlay">
+      <div className="guide-panel paper" role="dialog" aria-modal="true" aria-labelledby={heading} tabIndex={-1} ref={panel}
+        onKeyDown={(event) => {
+          if (welcome || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return;
+          event.preventDefault();
+          advance(event.key === "ArrowRight" ? 1 : -1);
+        }}>
+        <header className="guide-menu-head">
+          <div>
+            <span>{welcome ? "はじめての畑" : "畑の手引き"}</span>
+            <h2 id={heading}>{welcome ? "種まきの準備をしよう" : "遊び方"}</h2>
+          </div>
+          <button type="button" className="icon-button menu-control" aria-label={backLabel ?? (firstTime ? "畑へ行く" : "閉じる")} onClick={onClose}>
+            <Icon name={backLabel ? "back" : "close"} />
+          </button>
+        </header>
+        <div className="guide-reader">
+          {welcome ? (
+            <div className="guide-welcome">
+              <div className="guide-sprout"><CropIcon crop="ホウレンソウ" /></div>
+              <p><strong>最初の種はホウレンソウ。</strong><br />1月は準備。2月に手札の種をえらび、空いている区画に植えよう。</p>
+              <ol className="guide-path" aria-label="遊びの流れ">
+                <li><Icon name="seed" size={18} />植える</li>
+                <li><Icon name="cards" size={18} />カードをそろえる</li>
+                <li><Icon name="basket" size={18} />収穫する</li>
+              </ol>
+            </div>
           ) : (
-            <button type="button" className="btn btn-ghost" onClick={onClose}>
-              とばす
+            <div className="guide-page" key={page} aria-live="polite" aria-atomic="true">
+              <span className="guide-chapter">手引き {page + 1} / {pages.length}</span>
+              <h3>{current.title}</h3>
+              {current.art}
+              <div className="guide-body">{current.body}</div>
+            </div>
+          )}
+        </div>
+        <footer className="guide-actions">
+          {welcome ? (
+            <button type="button" className="btn btn-ghost menu-control" onClick={() => advance(1)}>遊び方を読む</button>
+          ) : (
+            <button type="button" className="btn btn-ghost menu-control" onClick={() => page > 0 || firstTime ? advance(-1) : onClose()}>
+              {page > 0 || firstTime ? "前へ" : backLabel ? "メニューへ" : "とじる"}
             </button>
           )}
-          <button type="button" className="btn btn-primary" onClick={() => (last ? onClose() : setPage(page + 1))} ref={focusOnMount}>
-            {last ? (firstTime ? "畑へ行く" : "とじる") : "つぎへ"}
+          <button type="button" className="btn btn-primary guide-primary menu-control" onClick={() => welcome || last ? onClose() : advance(1)}>
+            {welcome || last ? (firstTime ? "畑へ行く" : "とじる") : "次へ"} <Icon name="next" size={16} />
           </button>
-        </div>
-        <Mascot className="guide-mascot" mood={last ? "joy" : "happy"} />
+        </footer>
       </div>
     </div>
   );
